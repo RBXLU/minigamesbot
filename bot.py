@@ -230,6 +230,7 @@ TRANSLATIONS = {
         "invite": "🤝 Запросити друга",
         "event": "🎃 Ніч гарбузів",
         "create_room": "🚪 Створити кімнату",
+        "donate": "☕ Підтримати автора",
         "choose_language": "🌍 Оберіть мову:",
         "language_changed": "✅ Мову змінено!",
         "welcome": "Ласкаво просимо! Оберіть мову для початку:",
@@ -263,6 +264,7 @@ TRANSLATIONS = {
         "invite": "🤝 Пригласить друга",
         "event": "🎃 Ночь тыкв",
         "create_room": "🚪 Создать комнату",
+        "donate": "☕ Поддержать автора",
         "choose_language": "🌍 Выберите язык:",
         "language_changed": "✅ Язык изменён!",
         "welcome": "Добро пожаловать! Выберите язык для начала:",
@@ -296,6 +298,7 @@ TRANSLATIONS = {
         "invite": "🤝 Invite a friend",
         "event": "🎃 Pumpkin Night",
         "create_room": "🚪 Create Room",
+        "donate": "☕ Support the author",
         "choose_language": "🌍 Choose language:",
         "language_changed": "✅ Language changed!",
         "welcome": "Welcome! Choose your language to start:",
@@ -16100,7 +16103,7 @@ def show_main_menu(chat_id, uid):
     if halloween_active():
         kb.add(types.KeyboardButton(t(uid, "event")))
     
-    kb.add(types.KeyboardButton(t(uid, "create_room")))
+    kb.add(types.KeyboardButton(t(uid, "create_room")), types.KeyboardButton(t(uid, "donate")))
 
     kb.add(
         types.KeyboardButton(t(uid, "support")),
@@ -16260,7 +16263,7 @@ def set_language_callback(call):
 
 @bot.message_handler(func=lambda m: any(text_matches_key(m.text, key) for key in (
     "games", "profile", "ai", "shop", "achievements",
-    "leaderboard", "support", "settings", "create_room", "quests", "invite", "event"
+    "leaderboard", "support", "settings", "create_room", "quests", "invite", "event", "donate"
 )))
 def handle_menu_buttons(message):
     uid = message.from_user.id
@@ -16304,6 +16307,9 @@ def handle_menu_buttons(message):
     
     elif text_matches_key(text, "create_room"):
         create_room_handler(message, uid)
+
+    elif text_matches_key(text, "donate"):
+        show_donate(message.chat.id, uid)
 
 def show_games_menu(chat_id, uid):
     """Show games menu with categories"""
@@ -16487,6 +16493,28 @@ def show_achievements(message, uid):
 
 def show_leaderboard(message, uid):
     bot.send_message(message.chat.id, _render_leaderboard_text(uid))
+
+KOFI_URL = "https://ko-fi.com/pycodder"
+TON_ADDRESS = "UQDaDGgagot2mXLy1gF07Zb07ruuDB8TBVvfjEY8wWeASLvs"
+
+
+def show_donate(chat_id, uid):
+    kb = types.InlineKeyboardMarkup(row_width=1)
+    kb.add(types.InlineKeyboardButton("☕ Ko-fi", url=KOFI_URL),
+           types.InlineKeyboardButton(localized_text(uid, "📋 Скопировать TON-адрес", "📋 Copy TON address",
+                                                     "📋 Скопіювати TON-адресу"),
+                                      copy_text=types.CopyTextButton(TON_ADDRESS)))
+    text = localized_text(
+        uid,
+        "☕ <b>Поддержать автора</b>\n\nБот бесплатный и делается в свободное время. Если он вам нравится, "
+        "можно угостить автора кофе на Ko-fi или отправить TON (граммы) на кошелёк:",
+        "☕ <b>Support the author</b>\n\nThe bot is free and made in spare time. If you enjoy it, "
+        "you can buy the author a coffee on Ko-fi or send TON to the wallet:",
+        "☕ <b>Підтримати автора</b>\n\nБот безкоштовний і робиться у вільний час. Якщо він вам подобається, "
+        "можна пригостити автора кавою на Ko-fi або надіслати TON (грами) на гаманець:",
+    )
+    bot.send_message(chat_id, f"{text}\n\n<code>{TON_ADDRESS}</code>", parse_mode="HTML", reply_markup=kb)
+
 
 def show_support_menu(message, uid):
     """Show support menu in user's language"""
