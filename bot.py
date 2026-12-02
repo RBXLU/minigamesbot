@@ -14443,6 +14443,10 @@ WIDGETS = {
                "over": "Башня упала", "again": "Нажмите, чтобы начать заново"}),
 }
 WIDGET_HEIGHT = {"tower": 420}        # высота известна заранее — место под виджет не прыгает
+# Telegram закрыл ботам доступ к виджетам. Вернут — достаточно поставить True.
+WIDGETS_AVAILABLE = False
+WIDGETS_OFF_TEXT = ("😔 Игры в сообщении сейчас недоступны: Telegram закрыл ботам доступ к виджетам.\n"
+                    "Башня, слоты и орёл и решка есть в Mini App.")
 
 
 def _bot_api(method, **params):
@@ -14552,6 +14556,9 @@ def widgets_command(message):
     uid = message.from_user.id
     if not _guard_user(uid, chat_id=message.chat.id, action="widgets"):
         return
+    if not WIDGETS_AVAILABLE:
+        bot.reply_to(message, WIDGETS_OFF_TEXT)
+        return
     if message.chat.type != "private":
         bot.reply_to(message, "Игры в сообщении пока работают только в личке с ботом. Откройте чат с ботом и отправьте /widgets")
         return
@@ -14567,6 +14574,9 @@ def widgets_command(message):
 def widget_send_callback(call):
     uid = call.from_user.id
     if not _guard_user(uid, call_id=call.id, action="widgets"):
+        return
+    if not WIDGETS_AVAILABLE:
+        bot.answer_callback_query(call.id, WIDGETS_OFF_TEXT, show_alert=True)
         return
     try:
         send_widget(call.message.chat.id, uid, call.data[4:])
