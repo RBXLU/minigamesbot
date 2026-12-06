@@ -16020,6 +16020,24 @@ def keep_alive():
         _shutdown_event.wait(300)
 
 
+# Пинг жив ли бот: раз в минуту меряем задержку Telegram и шлём её на монитор.
+HEARTBEAT_URL = os.getenv("HEARTBEAT_URL", "http://78.154.103.33:13919/hb/xh_VCCS2c9ArHDFYNQPrWQ").strip()
+
+
+def _heartbeat():
+    if not HEARTBEAT_URL:
+        return
+    while not _shutdown_event.is_set():
+        try:
+            start = time.perf_counter()
+            bot.get_me()
+            ms = round((time.perf_counter() - start) * 1000)
+            requests.get(HEARTBEAT_URL, params={"ms": ms}, timeout=10)
+        except Exception:
+            pass
+        _shutdown_event.wait(60)
+
+
 @bot.message_handler(commands=['menu'])
 def send_welcome(message):
     if not _guard_user(message.from_user.id, chat_id=message.chat.id, action="menu", require_subscription=False):
@@ -16922,6 +16940,7 @@ if __name__ == "__main__":
     if WEBAPP_ENABLED:
         Thread(target=run_webapp_server, daemon=True).start()
     Thread(target=keep_alive, daemon=True).start()
+    Thread(target=_heartbeat, daemon=True).start()
     Thread(target=_rooms_watchdog, daemon=True).start()
     Thread(target=_games_watchdog, daemon=True).start()
     Thread(target=_event_announcer, daemon=True, name="event-announcer").start()
