@@ -12,3 +12,4 @@ enviroment/
 bot_data.json
 *.sqlite3-shm
 *.sqlite3-wal
+banner_media/

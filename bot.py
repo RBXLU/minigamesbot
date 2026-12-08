@@ -344,7 +344,7 @@ GAME_TITLES_LANG = {
         "room_combo": "Комбо-битва (чат)",
         "room_mafia": "Мафія (чат)",
         "tower": "Вежа",
-        "rings": "Забіг за кільцями", "blocks": "Блоки", "checkers": "Шашки", "moto": "Мототрип",
+        "rings": "Забіг за кільцями: порт Соніка", "blocks": "QBlocks", "checkers": "Шашки", "moto": "Мототрип",
         "plinko": "Плінко", "synth": "Синтез", "rocket": "Ракетка", "roulette": "Російська рулетка",
     },
     "ru": {
@@ -366,7 +366,7 @@ GAME_TITLES_LANG = {
         "room_combo": "Комбо-битва (чат)",
         "room_mafia": "Мафия (чат)",
         "tower": "Башня",
-        "rings": "Забег за кольцами", "blocks": "Блоки", "checkers": "Шашки", "moto": "Мототрип",
+        "rings": "Забег за кольцами: порт Соника", "blocks": "QBlocks", "checkers": "Шашки", "moto": "Мототрип",
         "plinko": "Плинко", "synth": "Синтез", "rocket": "Ракетка", "roulette": "Русская рулетка",
     },
     "en": {
@@ -388,7 +388,7 @@ GAME_TITLES_LANG = {
         "room_combo": "Combo Battle (chat)",
         "room_mafia": "Mafia (chat)",
         "tower": "Tower",
-        "rings": "Ring Run", "blocks": "Blocks", "checkers": "Checkers", "moto": "Moto Trip",
+        "rings": "Ring Run: a Sonic port", "blocks": "QBlocks", "checkers": "Checkers", "moto": "Moto Trip",
         "plinko": "Plinko", "synth": "Synthesis", "rocket": "Rocket", "roulette": "Russian Roulette",
     }
 }
@@ -534,7 +534,7 @@ WHATS_NEW_RELEASES = {
             "🚀 Забустьте наш канал голосами Telegram Premium: 1000 монет за каждый голос, до 4000. /boost",
             "🌐 Онлайн в Mini App: крестики-нолики, шашки и камень-ножницы-бумага с живыми людьми — "
             "случайный соперник или друг по ссылке.",
-            "🎮 Новые игры в Mini App: Мототрип, Забег за кольцами, Блоки и шашки против бота.",
+            "🎮 Новые игры в Mini App: Мототрип, Забег за кольцами, QBlocks и шашки против бота.",
             "🎉 Переделанные пати: карточка лобби, голосование кнопками и вход по ссылке.",
         ],
         "en": [
@@ -546,7 +546,7 @@ WHATS_NEW_RELEASES = {
             "🚀 Boost our channel with your Telegram Premium votes: 1000 coins per vote, up to 4000. /boost",
             "🌐 Online in the Mini App: tic-tac-toe, checkers and rock-paper-scissors against real people — "
             "a random rival or a friend via a link.",
-            "🎮 New Mini App games: Moto Trip, Ring Run, Blocks and checkers against the bot.",
+            "🎮 New Mini App games: Moto Trip, Ring Run, QBlocks and checkers against the bot.",
             "🎉 Reworked parties: a lobby card, voting with buttons and joining via a link.",
         ],
         "uk": [
@@ -558,7 +558,7 @@ WHATS_NEW_RELEASES = {
             "🚀 Забустіть наш канал голосами Telegram Premium: 1000 монет за кожен голос, до 4000. /boost",
             "🌐 Онлайн у Mini App: хрестики-нулики, шашки й камінь-ножиці-папір із живими людьми — "
             "випадковий суперник або друг за посиланням.",
-            "🎮 Нові ігри в Mini App: Мототрип, Забіг за кільцями, Блоки та шашки проти бота.",
+            "🎮 Нові ігри в Mini App: Мототрип, Забіг за кільцями, QBlocks та шашки проти бота.",
             "🎉 Перероблені паті: картка лобі, голосування кнопками та вхід за посиланням.",
         ],
     },
@@ -1333,8 +1333,8 @@ WEBAPP_GAMES = [
     ("guess", "Угадай число", "🎯", "solo"),
     ("reaction", "Блиц-реакция", "⚡", "solo"),
     ("tower", "Башня", "🏗", "solo"),
-    ("rings", "Забег за кольцами", "💫", "solo"),
-    ("blocks", "Блоки", "🧩", "solo"),
+    ("rings", "Забег за кольцами: порт Соника", "💫", "solo"),
+    ("blocks", "QBlocks", "🧩", "solo"),
     ("moto", "Мототрип", "🏍", "solo"),
     ("slot", "Слоты", "🎰", "luck"),
     ("plinko", "Плинко", "🔵", "luck"),
@@ -1353,6 +1353,11 @@ WEBAPP_GAMES = [
     ("millionaire", "Миллионер", "💰", "quiz"),
 ]
 WEBAPP_GAME_KEYS = {key for key, _, _, _ in WEBAPP_GAMES}
+# Подпись над игрой в Mini App
+WEBAPP_GAME_NOTES = {
+    "blocks": "Оригинальная игра от Hungry Studio. Неофициальная копия",
+    "rings": "Неофициальный порт игры Sonic. Все права принадлежат Sega",
+}
 # Эти игры разыгрывает сервер (/api/action/luck): отчёт клиента о них не принимается.
 WEBAPP_SERVER_GAMES = {"coin", "slot", "plinko", "synth", "rocket", "roulette", "blackjack", "poker"}
 
@@ -15735,6 +15740,7 @@ def _webapp_datasets():
     """Данные для Mini App берутся из тех же констант, что и чат-версии игр."""
     return {
         "games": WEBAPP_GAMES,
+        "game_notes": WEBAPP_GAME_NOTES,
         "chat_only": WEBAPP_CHAT_ONLY_GAMES,
         "bot_username": INLINE_BOT_USERNAME,
         "game_titles": GAME_TITLES,
@@ -15780,6 +15786,7 @@ def _webapp_profile(user_id, tg_user=None):
         "titles": rec.get("titles") if isinstance(rec.get("titles"), list) else [],
         "records": _records_of(rec),
         "maintenance": _maintenance_public(user_id),
+        "banners": _banners_live(),
         "subscription": _webapp_subscription(user_id),
         "lang": _i18n_lang(user_id),
         "admin_panel": user_id in WEBAPP_ADMIN_IDS,
@@ -16434,7 +16441,108 @@ def _admin_summary():
         "maintenance_note": _maintenance_note() or "",
         "ideas_new": sum(1 for item in _idea_items() if item.get("status") == "new"),
         "business": biz_core.telemetry_summary(_biz["users"]),
+        "banners": [dict(_banner_public(item), active=bool(item.get("active"))) for item in _banners()],
     }
+
+
+# ------------------------- баннеры при входе в Mini App -------------------------
+BANNER_LIMITS = {"title": 80, "text": 1000, "buttons": 3, "button": 32, "url": 256, "count": 10}
+BANNER_DIR = Path(DB_FILE).resolve().parent / "banner_media"
+_BANNER_IMAGE = re.compile(r"^[0-9a-f]{32}\.jpg$")
+
+
+def _banners():
+    items = read_state_key("banners", [], db_path=DB_FILE)
+    return items if isinstance(items, list) else []
+
+
+def _banner_public(item):
+    return {"id": item["id"], "title": item["title"], "text": item["text"], "buttons": item["buttons"],
+            "once": item["once"], "image": f"/media/banners/{item['image']}" if item.get("image") else ""}
+
+
+def _banners_live():
+    return [_banner_public(item) for item in _banners() if item.get("active")]
+
+
+def _banner_button(raw):
+    text = str((raw or {}).get("text") or "").strip()[:BANNER_LIMITS["button"]]
+    url = str((raw or {}).get("url") or "").strip()[:BANNER_LIMITS["url"]]
+    if not text:
+        return None
+    if not (url.startswith("https://") or url.removeprefix("game:") in WEBAPP_GAME_KEYS):
+        raise ValueError("bad banner link")
+    return {"text": text, "url": url}
+
+
+def _banner_image(data_url):
+    """Фото из админки пересохраняем через Pillow: в файл попадает только картинка, без EXIF."""
+    from PIL import Image, ImageOps
+    import base64
+    import io
+    try:
+        raw = base64.b64decode(str(data_url).split(",", 1)[-1], validate=True)
+        image = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+    except Exception:
+        raise ValueError("bad banner image")
+    image.thumbnail((1280, 1280))
+    BANNER_DIR.mkdir(parents=True, exist_ok=True)
+    name = f"{uuid.uuid4().hex}.jpg"
+    image.save(BANNER_DIR / name, "JPEG", quality=85)
+    return name
+
+
+def _banner_drop_image(name):
+    if name and _BANNER_IMAGE.match(name):
+        (BANNER_DIR / name).unlink(missing_ok=True)
+
+
+def _banner_save(uid, payload):
+    title = str(payload.get("title") or "").strip()[:BANNER_LIMITS["title"]]
+    text = str(payload.get("text") or "").strip()[:BANNER_LIMITS["text"]]
+    if not title:
+        raise ValueError("banner title")
+    buttons = [b for b in map(_banner_button, (payload.get("buttons") or [])[:BANNER_LIMITS["buttons"]]) if b]
+    new_image = _banner_image(payload["image"]) if payload.get("image") else None
+    banner_id = str(payload.get("id") or "")
+    dropped = []
+
+    def mutate(items):
+        items = items if isinstance(items, list) else []
+        old = next((item for item in items if item.get("id") == banner_id), None)
+        if old is None and len(items) >= BANNER_LIMITS["count"]:
+            raise ValueError("too many banners")
+        item = old or {"id": uuid.uuid4().hex[:12], "created": time.time(), "image": ""}
+        if new_image or payload.get("drop_image"):
+            dropped.append(item["image"])
+            item["image"] = new_image or ""
+        item.update(title=title, text=text, buttons=buttons,
+                    active=bool(payload.get("active")), once=bool(payload.get("once")))
+        if old is None:
+            items.insert(0, item)
+        return items
+
+    try:
+        update_state_key("banners", mutate, default=[], db_path=DB_FILE)
+    except ValueError:
+        _banner_drop_image(new_image)
+        raise
+    for name in dropped:
+        _banner_drop_image(name)
+    log_admin_action(uid, "webapp_banner_save", details={"title": title}, db_path=DB_FILE)
+
+
+def _banner_delete(uid, banner_id):
+    gone = []
+
+    def mutate(items):
+        gone.extend(item for item in items or [] if item.get("id") == banner_id)
+        return [item for item in items or [] if item.get("id") != banner_id]
+
+    update_state_key("banners", mutate, default=[], db_path=DB_FILE)
+    for item in gone:
+        _banner_drop_image(item.get("image"))
+    log_admin_action(uid, "webapp_banner_delete", details={"id": banner_id}, db_path=DB_FILE)
 
 
 def _webapp_admin(uid, tg_user, payload):
@@ -16468,6 +16576,12 @@ def _webapp_admin(uid, tg_user, payload):
             _set_maintenance(uid, bool(payload["active"]))
         if "note" in payload:
             _set_maintenance_note(uid, str(payload.get("note") or "")[:500])
+        return {"summary": _admin_summary()}
+    if op == "banner_save":
+        _banner_save(uid, payload)
+        return {"summary": _admin_summary()}
+    if op == "banner_delete":
+        _banner_delete(uid, str(payload.get("id") or ""))
         return {"summary": _admin_summary()}
     if op == "find":
         return {"users": [_admin_user_card(u) for u in _admin_find_users(payload.get("query"))]}
@@ -16618,6 +16732,16 @@ def webapp_i18n():
         return jsonify({})
     response = jsonify(I18N.all(lang))
     response.headers["Cache-Control"] = "public, max-age=3600"
+    return response
+
+
+@webapp_server.route("/media/banners/<name>")
+def webapp_banner_image(name):
+    from flask import abort, send_from_directory
+    if not _BANNER_IMAGE.match(name):
+        abort(404)
+    response = send_from_directory(BANNER_DIR, name)
+    response.headers["Cache-Control"] = "public, max-age=604800, immutable"
     return response
 
 

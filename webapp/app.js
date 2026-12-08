@@ -398,6 +398,7 @@ const ERRORS = {
   'server error': 'Что-то пошло не так — попробуйте ещё раз',
   'not enough coins': 'Монет пока не хватает — сыграйте пару партий',
   'not enough pumpkins': 'Тыкв пока не хватает',
+  'too large': 'Слишком большой файл',
   'not enough trees': 'Ёлочек пока не хватает',
   'calendar closed': 'Календарь сейчас закрыт',
   'unauthorized': 'Откройте приложение из чата с ботом — так мы узнаем, что это вы',
@@ -1112,7 +1113,11 @@ const ADMIN_ERRORS = {
   'wrong code': 'Неверный или просроченный код',
   'admin login': 'Сессия закончилась — войдите заново',
   'bad amount': 'Сумма — целое число, не ноль',
-  'bad user': 'Не тот пользователь'
+  'bad user': 'Не тот пользователь',
+  'banner title': 'У баннера должен быть заголовок',
+  'bad banner link': 'Ссылка кнопки — https://… или game:игра',
+  'bad banner image': 'Не получилось прочитать фото',
+  'too many banners': 'Больше 10 баннеров не поместится — удалите старый'
 };
 
 function adminToken() {
@@ -1208,6 +1213,13 @@ function renderAdmin(root, sum) {
   }));
   root.appendChild(mnt);
 
+  sectionTitle(root, '📢 Баннеры при входе', 'Всплывают, когда игрок открывает приложение');
+  const promo = el('div', 'panel');
+  sum.banners.forEach(item => promo.appendChild(adminBannerRow(item)));
+  if (!sum.banners.length) promo.appendChild(el('div', 'hint', 'Баннеров пока нет'));
+  promo.appendChild(button('➕ Новый баннер', 'btn wide', () => openBannerEditor({})));
+  root.appendChild(promo);
+
   sectionTitle(root, '👥 Игроки', 'ID, имя или @username');
   const search = el('div', 'panel');
   const query = textInput('input', '', 'Например, 123456789 или Максим', 64, () => {});
@@ -1245,6 +1257,175 @@ function adminUserCard(user) {
       .then(out => card.replaceWith(adminUserCard(out.user))).catch(e => toast(e.message));
   }));
   return card;
+}
+
+/* ---------- баннеры при входе ---------- */
+
+const BANNERS_SEEN_KEY = 'minigames:banners-seen';
+
+function adminBannerRow(item) {
+  const row = el('div', 'banner-row');
+  row.appendChild(el('b', null, (item.active ? '🟢 ' : '⚪ ') + item.title));
+  row.appendChild(el('div', 'hint', (item.once ? 'Один раз' : 'При каждом входе') +
+    (item.image ? ' · с фото' : '') + ' · кнопок: ' + item.buttons.length));
+  const actions = el('div', 'row-actions');
+  actions.appendChild(button('Изменить', 'btn secondary', () => openBannerEditor(item)));
+  actions.appendChild(button('Показать', 'btn secondary', () => bannerPopup(item)));
+  actions.appendChild(button('Удалить', 'btn secondary', () => {
+    if (confirm('Удалить баннер «' + item.title + '»?')) adminCall('banner_delete', { id: item.id }).then(openAdmin).catch(e => toast(e.message));
+  }));
+  row.appendChild(actions);
+  return row;
+}
+
+function shrinkImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const canvas = el('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const g = canvas.getContext('2d');
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(img.src);
+      resolve(canvas.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => reject(new Error('Не получилось открыть фото'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+function checkRow(label, value, onChange) {
+  const wrap = el('label', 'check');
+  const box = el('input');
+  box.type = 'checkbox';
+  box.checked = value;
+  box.addEventListener('change', () => onChange(box.checked));
+  wrap.appendChild(box);
+  wrap.appendChild(el('span', null, label));
+  return wrap;
+}
+
+function openBannerEditor(item) {
+  openScreen(item.id ? 'Баннер' : 'Новый баннер', true, root => buildBannerEditor(root, item));
+}
+
+function buildBannerEditor(root, item) {
+  const draft = {
+    id: item.id || '', title: item.title || '', text: item.text || '',
+    buttons: (item.buttons || []).map(b => Object.assign({}, b)),
+    active: item.active !== false, once: item.once !== false, image: '', drop_image: false
+  };
+  let preview = item.image || '';
+  const box = el('div', 'panel');
+  box.appendChild(field('Заголовок', textInput('input', draft.title, 'Новая игра — QBlocks!', 80, v => { draft.title = v; })));
+  box.appendChild(field('Описание', textInput('textarea', draft.text, 'Пара строк о том, что нового', 1000, v => { draft.text = v; })));
+
+  const photo = el('div', 'field');
+  const file = el('input');
+  file.type = 'file';
+  file.accept = 'image/*';
+  file.hidden = true;
+  function renderPhoto() {
+    photo.replaceChildren(el('span', 'field-label', 'Фото'), file);
+    if (preview) {
+      const img = el('img', 'promo-image');
+      img.src = preview;
+      photo.appendChild(img);
+    }
+    photo.appendChild(button(preview ? '🖼 Заменить фото' : '🖼 Добавить фото', 'btn wide secondary', () => file.click()));
+    if (preview) photo.appendChild(button('Убрать фото', 'btn wide secondary', () => {
+      Object.assign(draft, { image: '', drop_image: true });
+      preview = '';
+      renderPhoto();
+    }));
+  }
+  file.addEventListener('change', () => {
+    if (!file.files[0]) return;
+    shrinkImage(file.files[0]).then(data => {
+      Object.assign(draft, { image: data, drop_image: false });
+      preview = data;
+      renderPhoto();
+    }).catch(e => toast(e.message));
+  });
+  renderPhoto();
+  box.appendChild(photo);
+
+  const links = el('div', 'field');
+  const games = el('datalist');
+  games.id = 'banner-games';
+  CFG.games.forEach(([key, name]) => {
+    const option = el('option');
+    option.value = 'game:' + key;
+    option.label = name;
+    games.appendChild(option);
+  });
+  function renderLinks() {
+    links.replaceChildren(el('span', 'field-label', 'Кнопки'), games);
+    draft.buttons.forEach((b, i) => {
+      const row = el('div', 'banner-link');
+      row.appendChild(textInput('input', b.text, 'Текст кнопки', 32, v => { b.text = v; }));
+      const url = textInput('input', b.url, 'https://t.me/… или game:blocks', 256, v => { b.url = v; });
+      url.setAttribute('list', 'banner-games');
+      row.appendChild(url);
+      row.appendChild(button('✕', 'btn secondary', () => { draft.buttons.splice(i, 1); renderLinks(); }));
+      links.appendChild(row);
+    });
+    if (draft.buttons.length < 3) links.appendChild(button('➕ Добавить кнопку', 'btn wide secondary', () => {
+      draft.buttons.push({ text: '', url: '' });
+      renderLinks();
+    }));
+    links.appendChild(el('span', 'field-hint', 'Ссылка https://… или game:ключ — откроет игру в приложении'));
+  }
+  renderLinks();
+  box.appendChild(links);
+
+  box.appendChild(checkRow('Показывать игрокам', draft.active, v => { draft.active = v; }));
+  box.appendChild(checkRow('Только один раз', draft.once, v => { draft.once = v; }));
+  root.appendChild(box);
+
+  root.appendChild(button('👁 Предпросмотр', 'btn wide secondary', () =>
+    bannerPopup(Object.assign({}, draft, { image: preview, buttons: draft.buttons.filter(b => b.text.trim()) }))));
+  root.appendChild(button('💾 Сохранить', 'btn wide', () =>
+    adminCall('banner_save', draft).then(() => { toast('Сохранено'); openAdmin(); }).catch(e => toast(e.message))));
+}
+
+function bannerLink(url) {
+  if (!url.startsWith('game:')) return openLink(url);
+  const meta = CFG.games.find(g => g[0] === url.slice(5));
+  if (meta) openGame(meta[0], meta[1]);
+}
+
+/** Окно поверх приложения: фото, заголовок, текст, кнопки и «Закрыть». */
+function bannerPopup(item, onClose) {
+  const shade = el('div', 'promo-shade');
+  const card = el('div', 'promo');
+  const close = () => { shade.remove(); if (onClose) onClose(); };
+  if (item.image) {
+    const img = el('img', 'promo-image');
+    img.src = item.image;
+    img.alt = '';
+    card.appendChild(img);
+  }
+  card.appendChild(el('h2', null, item.title));
+  if (item.text) card.appendChild(el('p', null, item.text));
+  item.buttons.forEach(b => card.appendChild(button(b.text, 'btn wide', () => { shade.remove(); bannerLink(b.url); })));
+  card.appendChild(button('Закрыть', 'btn wide secondary', close));
+  shade.addEventListener('click', event => { if (event.target === shade) close(); });
+  shade.appendChild(card);
+  document.body.appendChild(shade);
+}
+
+function showStartBanners() {
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem(BANNERS_SEEN_KEY) || '[]'); } catch (e) { /* приватный режим */ }
+  const queue = ((PROFILE && PROFILE.banners) || []).filter(b => !b.once || !seen.includes(b.id));
+  if (!queue.length) return;
+  try { localStorage.setItem(BANNERS_SEEN_KEY, JSON.stringify(seen.concat(queue.map(b => b.id)).slice(-50))); } catch (e) { /* приватный режим */ }
+  (function next() { if (queue.length) bannerPopup(queue.shift(), next); })();
 }
 
 /* ---------- технические работы ---------- */
@@ -1296,6 +1477,10 @@ function openLink(url) {
   try {
     if (tg && tg.openTelegramLink && /^https:\/\/t\.me\//.test(url)) {
       tg.openTelegramLink(url);
+      return;
+    }
+    if (tg && tg.openLink) {
+      tg.openLink(url);
       return;
     }
   } catch (e) { /* старый клиент */ }
@@ -1796,7 +1981,7 @@ function openAdvent() {
 /* ---------- профиль ---------- */
 
 const RECORD_GAMES = { g2048: '2048', snake: 'Змейка', tetris: 'Тетрис', flappy: 'Flappy Bird', reaction: 'Блиц-реакция', tower: 'Башня',
-  rings: 'Забег за кольцами', blocks: 'Блоки', moto: 'Мототрип' };
+  rings: 'Забег за кольцами: порт Соника', blocks: 'QBlocks', moto: 'Мототрип' };
 
 function buildProfile(root) {
   if (!PROFILE) {
@@ -2129,6 +2314,7 @@ function openGame(key, name) {
   };
   openScreen(name, true, root => {
     if (RECORD_GAMES[key]) recordBar(root, key, name);
+    if (CFG.game_notes && CFG.game_notes[key]) root.appendChild(el('div', 'game-note', CFG.game_notes[key]));
     return builder(root, ctx);
   });
 }
@@ -5604,6 +5790,7 @@ async function boot() {
       const meta = CFG.games.find(g => g[0] === requested);
       openGame(requested, meta ? meta[1] : requested);
     }
+    if (!screen && !requested && !start && !subscriptionBlocks() && !maintenanceBlocks()) showStartBanners();
   } catch (e) {
     screenEl.innerHTML = '';
     const box = el('div', 'oops');

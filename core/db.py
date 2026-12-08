@@ -23,6 +23,7 @@ STATE_TABLE_KEYS = {
     "suggestions",
     "business",
     "weekly_prizes",
+    "banners",
 }
 
 LOGGER = logging.getLogger("telegram_games_bot")

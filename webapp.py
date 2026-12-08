@@ -14,6 +14,9 @@ STATIC_DIR = Path(__file__).parent / "webapp"
 INIT_DATA_MAX_AGE = 24 * 3600
 ACTION_WINDOW = 10        # секунд
 ACTION_BURST = 40         # действий за окно: игре хватает с запасом, спаму — нет
+BODY_LIMIT = 64 * 1024
+UPLOAD_LIMIT = 3 * 1024 * 1024
+UPLOAD_PATHS = {"/api/action/admin"}   # фото баннера из админки
 
 
 def verify_init_data(init_data, bot_token, max_age=INIT_DATA_MAX_AGE):
@@ -56,7 +59,7 @@ def create_app(bot_token, dataset_provider, profile_provider, result_handler, al
     actions = actions or {}
     app = Flask(__name__, static_folder=None)
     # Запросы игры — пара сотен байт; тело в сотни мегабайт положило бы бота вместе с сервером
-    app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
+    app.config["MAX_CONTENT_LENGTH"] = UPLOAD_LIMIT
     hits = {}
     hits_lock = threading.Lock()
 
@@ -81,6 +84,11 @@ def create_app(bot_token, dataset_provider, profile_provider, result_handler, al
         if user is None and allow_unsigned:
             return {"id": 0, "first_name": "Гость", "unsigned": True}
         return user
+
+    @app.before_request
+    def _body_limit():
+        if (request.content_length or 0) > BODY_LIMIT and request.path not in UPLOAD_PATHS:
+            return jsonify({"error": "too large"}), 413
 
     @app.after_request
     def _headers(response):

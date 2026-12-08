@@ -1311,3 +1311,39 @@ canvas.moto-canvas { touch-action: none; }
   background: var(--card); border: 1px solid #e9c46a; }
 .advent-prize > div { display: flex; flex-direction: column; gap: 2px; }
 .advent-prize-icon { font-size: 22px; color: #e9c46a; }
+
+/* подпись над игрой */
+.game-note { color: var(--muted); font-size: 12px; text-align: center; margin: 0 0 10px; opacity: .8; }
+
+/* баннеры при входе */
+.promo-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(5, 8, 12, .6);
+  backdrop-filter: blur(4px);
+  animation: view-in .25s var(--ease) both;
+}
+.promo {
+  width: min(100%, 380px);
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px;
+  box-shadow: var(--shadow);
+  animation: pop .3s var(--ease) both;
+}
+.promo h2 { margin: 0 0 6px; font-size: 20px; }
+.promo p { margin: 0 0 6px; color: var(--muted); line-height: 1.45; white-space: pre-line; }
+.promo-image { display: block; width: 100%; max-height: 240px; object-fit: cover; border-radius: 14px; margin-bottom: 12px; }
+.banner-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.banner-row .hint { text-align: left; margin: 2px 0 8px; }
+.row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.banner-link { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 6px; }
+.check { display: flex; align-items: center; gap: 10px; margin: 10px 4px; font-weight: 700; }
+.check input { width: 20px; height: 20px; accent-color: var(--accent); }
