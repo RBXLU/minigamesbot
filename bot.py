@@ -1,6 +1,7 @@
 import telebot
 from telebot import types
 import re
+import urllib.parse
 import requests
 from telebot.apihelper import ApiTelegramException
 import random
@@ -51,6 +52,8 @@ from core import business as biz_core
 from core import i18n as i18n_core
 from core import admin_auth
 from core import casino
+from core import online as online_core
+from core import party
 from core import widgets as widgets_core
 from core import events as ev
 from room_games import (
@@ -229,6 +232,7 @@ TRANSLATIONS = {
         "quests": "Квести",
         "invite": "🤝 Запросити друга",
         "event": "🎃 Ніч гарбузів",
+        "event_ny": "🎄 Новий рік",
         "create_room": "🚪 Створити кімнату",
         "donate": "☕ Підтримати автора",
         "choose_language": "🌍 Оберіть мову:",
@@ -263,6 +267,7 @@ TRANSLATIONS = {
         "quests": "Квесты",
         "invite": "🤝 Пригласить друга",
         "event": "🎃 Ночь тыкв",
+        "event_ny": "🎄 Новый год",
         "create_room": "🚪 Создать комнату",
         "donate": "☕ Поддержать автора",
         "choose_language": "🌍 Выберите язык:",
@@ -297,6 +302,7 @@ TRANSLATIONS = {
         "quests": "Quests",
         "invite": "🤝 Invite a friend",
         "event": "🎃 Pumpkin Night",
+        "event_ny": "🎄 New Year",
         "create_room": "🚪 Create Room",
         "donate": "☕ Support the author",
         "choose_language": "🌍 Choose language:",
@@ -338,6 +344,7 @@ GAME_TITLES_LANG = {
         "room_combo": "Комбо-битва (чат)",
         "room_mafia": "Мафія (чат)",
         "tower": "Вежа",
+        "rings": "Забіг за кільцями", "blocks": "Блоки", "checkers": "Шашки", "moto": "Мототрип",
         "plinko": "Плінко", "synth": "Синтез", "rocket": "Ракетка", "roulette": "Російська рулетка",
     },
     "ru": {
@@ -359,6 +366,7 @@ GAME_TITLES_LANG = {
         "room_combo": "Комбо-битва (чат)",
         "room_mafia": "Мафия (чат)",
         "tower": "Башня",
+        "rings": "Забег за кольцами", "blocks": "Блоки", "checkers": "Шашки", "moto": "Мототрип",
         "plinko": "Плинко", "synth": "Синтез", "rocket": "Ракетка", "roulette": "Русская рулетка",
     },
     "en": {
@@ -380,6 +388,7 @@ GAME_TITLES_LANG = {
         "room_combo": "Combo Battle (chat)",
         "room_mafia": "Mafia (chat)",
         "tower": "Tower",
+        "rings": "Ring Run", "blocks": "Blocks", "checkers": "Checkers", "moto": "Moto Trip",
         "plinko": "Plinko", "synth": "Synthesis", "rocket": "Rocket", "roulette": "Russian Roulette",
     }
 }
@@ -515,6 +524,44 @@ WHATS_NEW_RELEASES = {
             "🔘 Кольорові кнопки й зрозуміла допомога: /faq.",
         ],
     },
+    "2.1.0": {
+        "ru": [
+            "🎄 Адвент-календарь с 8 декабря по 1 января: каждый день новая ячейка — монеты, опыт пропуска, "
+            "ёлочки или редкий предмет. 25-я ячейка — 1000 монет, 200 🎄 и рамка «Гирлянда». /newyear",
+            "🛍 Новая валюта 🎄: новогодняя лавка с Дедом Морозом, снеговиком, фейерверком и темой «Зимняя ночь», "
+            "а лишние ёлочки можно обменять на монеты.",
+            "📋 Новогодние квесты: календарь, победы, онлайн-партии и пати — за них дают ёлочки.",
+            "🚀 Забустьте наш канал голосами Telegram Premium: 1000 монет за каждый голос, до 4000. /boost",
+            "🌐 Онлайн в Mini App: крестики-нолики, шашки и камень-ножницы-бумага с живыми людьми — "
+            "случайный соперник или друг по ссылке.",
+            "🎮 Новые игры в Mini App: Мототрип, Забег за кольцами, Блоки и шашки против бота.",
+            "🎉 Переделанные пати: карточка лобби, голосование кнопками и вход по ссылке.",
+        ],
+        "en": [
+            "🎄 Advent calendar from Dec 8 to Jan 1: a new door every day — coins, pass XP, trees or a rare item. "
+            "Door 25 holds 1000 coins, 200 🎄 and the “Garland” frame. /newyear",
+            "🛍 New currency 🎄: the New Year shop with Santa, a snowman, fireworks and the “Winter night” theme, "
+            "and spare trees can be swapped for coins.",
+            "📋 New Year quests: the calendar, wins, online games and parties all pay trees.",
+            "🚀 Boost our channel with your Telegram Premium votes: 1000 coins per vote, up to 4000. /boost",
+            "🌐 Online in the Mini App: tic-tac-toe, checkers and rock-paper-scissors against real people — "
+            "a random rival or a friend via a link.",
+            "🎮 New Mini App games: Moto Trip, Ring Run, Blocks and checkers against the bot.",
+            "🎉 Reworked parties: a lobby card, voting with buttons and joining via a link.",
+        ],
+        "uk": [
+            "🎄 Адвент-календар з 8 грудня до 1 січня: щодня нова комірка — монети, досвід пропуску, "
+            "ялинки або рідкісний предмет. 25-та комірка — 1000 монет, 200 🎄 і рамка «Гірлянда». /newyear",
+            "🛍 Нова валюта 🎄: новорічна крамниця з Дідом Морозом, сніговиком, феєрверком і темою «Зимова ніч», "
+            "а зайві ялинки можна обміняти на монети.",
+            "📋 Новорічні квести: календар, перемоги, онлайн-партії та паті — за них дають ялинки.",
+            "🚀 Забустіть наш канал голосами Telegram Premium: 1000 монет за кожен голос, до 4000. /boost",
+            "🌐 Онлайн у Mini App: хрестики-нулики, шашки й камінь-ножиці-папір із живими людьми — "
+            "випадковий суперник або друг за посиланням.",
+            "🎮 Нові ігри в Mini App: Мототрип, Забіг за кільцями, Блоки та шашки проти бота.",
+            "🎉 Перероблені паті: картка лобі, голосування кнопками та вхід за посиланням.",
+        ],
+    },
     "2.0.0": {
         "ru": [
             "🎂 Нам 1 год! До 19 ноября заберите подарок — 300 монет и рамку «1 год»: кнопка в главном меню или /gift.",
@@ -564,7 +611,12 @@ WHATS_NEW_RELEASES = {
 }
 
 
+RELEASE_2_1_FROM = date(2026, 12, 1)
+
+
 def _current_release():
+    if date.today() >= RELEASE_2_1_FROM:
+        return "2.1.0", WHATS_NEW_RELEASES["2.1.0"]
     version = "2.0.0" if ev.is_event_active(ev.ANNIVERSARY) or ev.is_event_finished(ev.ANNIVERSARY) else "1.2.0"
     return version, WHATS_NEW_RELEASES[version]
 
@@ -1281,6 +1333,9 @@ WEBAPP_GAMES = [
     ("guess", "Угадай число", "🎯", "solo"),
     ("reaction", "Блиц-реакция", "⚡", "solo"),
     ("tower", "Башня", "🏗", "solo"),
+    ("rings", "Забег за кольцами", "💫", "solo"),
+    ("blocks", "Блоки", "🧩", "solo"),
+    ("moto", "Мототрип", "🏍", "solo"),
     ("slot", "Слоты", "🎰", "luck"),
     ("plinko", "Плинко", "🔵", "luck"),
     ("synth", "Синтез", "🌀", "luck"),
@@ -1291,6 +1346,7 @@ WEBAPP_GAMES = [
     ("poker", "Покер", "♠️", "cards"),
     ("rps", "Камень-ножницы", "✂️", "vs_bot"),
     ("ttt", "Крестики-нолики", "❌", "vs_bot"),
+    ("checkers", "Шашки", "⚪", "vs_bot"),
     ("pong", "Пинг-понг", "🏓", "vs_bot"),
     ("combogame", "Комбо-битва", "⚔️", "vs_bot"),
     ("quizgame", "Викторина", "🧠", "quiz"),
@@ -1398,10 +1454,7 @@ BROADCAST_SETTINGS = {
     "btn_link": "https://t.me/minigamesbottgk"
 }
 ROOM_FREE_TITLE = "Свободно"
-ROOM_TTL_SECONDS = 3600
-ROOM_CODE_LEN = 5
-ROOM_VOTE_SECONDS = 60
-ROOM_MESSAGE_BUFFER = 0
+ROOM_CODE_LEN = party.CODE_LEN
 USER_COOLDOWN_SECONDS = float(os.getenv("USER_COOLDOWN_SECONDS") or "0.8")
 ROOM_IDLE_TIMEOUT_SECONDS = int(os.getenv("ROOM_IDLE_TIMEOUT_SECONDS") or "900")
 _user_cooldowns = {}
@@ -1554,17 +1607,9 @@ def _set_user_ban(admin_id, target_user_id, is_banned, reason=""):
 
 
 def _persist_room_runtime_state(code, runtime_state):
-    if _is_group_code(code):
-        # Партии в обычных группах живут только в памяти — читать базу незачем.
-        return
-    d, rooms = _rooms_get_data()
-    room = rooms.get("active", {}).get(code)
-    if not isinstance(room, dict):
-        return
-    room["runtime_state"] = runtime_state or {}
-    room["last_activity_at"] = time.time()
-    rooms["active"][code] = room
-    save_data(d)
+    """Комнатная игра сделала ход — значит, пати жива. Само состояние партии не храним: его никто не читает."""
+    if not _is_group_code(code):
+        _party_seen_activity(code)
 
 
 configure_room_game_persistence(_persist_room_runtime_state)
@@ -1726,6 +1771,8 @@ def _active_quest_buckets():
     buckets = ["daily", "weekly", "seasonal"]
     if halloween_active() and QUESTS.get(ev.HALLOWEEN):
         buckets.append(ev.HALLOWEEN)
+    if newyear_active() and QUESTS.get(ev.NEWYEAR):
+        buckets.append(ev.NEWYEAR)
     return tuple(buckets)
 
 
@@ -1735,11 +1782,18 @@ def reset_halloween_quests(user_id):
         _reset_quest_bucket(user_id, ev.HALLOWEEN, f"{ev.HALLOWEEN}-{start.year}")
 
 
+def reset_newyear_quests(user_id):
+    if newyear_active():
+        start, _ = ev.event_window(ev.NEWYEAR)
+        _reset_quest_bucket(user_id, ev.NEWYEAR, f"{ev.NEWYEAR}-{start.year}")
+
+
 def _reset_quests(user_id):
     reset_daily_quests(user_id)
     reset_weekly_quests(user_id)
     reset_seasonal_quests(user_id)
     reset_halloween_quests(user_id)
+    reset_newyear_quests(user_id)
 
 
 def _update_matching_quests(user_id, event_type, game_key=None, amount=1):
@@ -1881,6 +1935,7 @@ def _record_game_result(user_id, game_key, result, extra=None, reward=True, trus
     if result == "wins":
         award_pumpkins(user_id, ev.pumpkins_per_win(), "game")
         award_season_xp(user_id, ev.season_xp_per_win(), "game")
+        award_trees(user_id, ev.trees_per_win(), "game")
     if not trusted:
         return
     if result == "wins":
@@ -1918,7 +1973,8 @@ REWARD_ITEMS = {
 
 
 def _shop_item(item_id):
-    return SHOP_ITEMS.get(item_id) or EVENT_SHOP_ITEMS.get(item_id) or REWARD_ITEMS.get(item_id)
+    return (SHOP_ITEMS.get(item_id) or EVENT_SHOP_ITEMS.get(item_id) or NEWYEAR_SHOP_ITEMS.get(item_id)
+            or REWARD_ITEMS.get(item_id))
 
 
 def halloween_active():
@@ -1983,6 +2039,8 @@ def _reward_text(reward):
         parts.append(f"{reward['xp']} XP")
     if reward.get("pumpkins"):
         parts.append(f"{reward['pumpkins']} 🎃")
+    if reward.get("trees"):
+        parts.append(f"{reward['trees']} 🎄")
     for item_id in _reward_items(reward):
         item = _shop_item(item_id)
         parts.append(item["name"] if item else item_id)
@@ -2149,11 +2207,7 @@ def halloween_cmd(message):
     uid = message.from_user.id
     if not _guard_user(uid, chat_id=message.chat.id, action="event"):
         return
-    if not halloween_active() and not ev.is_event_finished(ev.HALLOWEEN):
-        start, _ = ev.event_window(ev.HALLOWEEN)
-        bot.send_message(message.chat.id, f"🎃 «Ночь тыкв» начнётся {start:%d.%m}. Готовьте фонари!")
-        return
-    show_halloween(message.chat.id, uid)
+    _event_screen(message.chat.id, uid)
 
 
 @bot.callback_query_handler(func=lambda c: c.data.startswith("hw_"))
@@ -2223,6 +2277,456 @@ def _hw_claim(call, uid):
         bot.answer_callback_query(call.id, "Новых наград пока нет")
     safe_edit_message(call, _hw_text(uid), reply_markup=_hw_kb(uid), parse_mode="HTML")
 
+
+# ---------------------------------------------------------------------------
+# Новый год: адвент-календарь, ёлочки 🎄, лавка, обмен и квесты
+#
+# Ячейка открывается в свой день и только раз. Ёлочки падают из календаря,
+# за победы (с дневным потолком) и за новогодние квесты; тратятся в лавке
+# или меняются на монеты. Лавка и обмен работают ещё неделю после 1 января.
+# Правила и даты — в core/events.py.
+# ---------------------------------------------------------------------------
+NEWYEAR_SHOP_ITEMS = {
+    "avatar_santa": {"name": "Аватар: Дед Мороз", "type": "avatar", "value": "🎅", "price": 80},
+    "avatar_snowman": {"name": "Аватар: Снеговик", "type": "avatar", "value": "⛄", "price": 100},
+    "avatar_deer": {"name": "Аватар: Олень", "type": "avatar", "value": "🦌", "price": 120},
+    "victory_fireworks": {"name": "Эффект победы: Фейерверк", "type": "victory", "value": "🎆", "price": 160},
+    "frame_snow": {"name": "Рамка: Снегопад", "type": "frame", "value": "snow", "price": 220},
+    "theme_winter": {"name": "Тема: Зимняя ночь", "type": "theme", "value": "winter", "price": 300},
+}
+# Только из календаря: в лавке их нет
+REWARD_ITEMS.update({
+    "avatar_gift": {"name": "Аватар: Подарок", "type": "avatar", "value": "🎁", "price": 0},
+    "avatar_star": {"name": "Аватар: Звезда", "type": "avatar", "value": "🌟", "price": 0},
+    "frame_garland": {"name": "Рамка: Гирлянда", "type": "frame", "value": "garland", "price": 0},
+})
+NY_EXCHANGE_PACKS = (1, 5, 10)
+
+
+def newyear_active():
+    """Идёт календарь (8 декабря — 1 января)."""
+    return ev.is_event_active(ev.NEWYEAR)
+
+
+def newyear_shop_open():
+    return ev.is_event_active(ev.NEWYEAR_SHOP)
+
+
+def _ny_bucket(rec):
+    events = rec.get("events")
+    if not isinstance(events, dict):
+        events = rec["events"] = {}
+    bucket = events.get(ev.NEWYEAR)
+    if not isinstance(bucket, dict):
+        bucket = events[ev.NEWYEAR] = ev.new_newyear_bucket()
+    return ev.newyear_bucket_fill(bucket)
+
+
+def award_trees(uid, amount, source):
+    if amount <= 0 or not newyear_active():
+        return 0
+    with user_record(uid) as rec:
+        return ev.credit_trees(_ny_bucket(rec), amount, source)
+
+
+def _ny_open_cell(uid):
+    """Открывает сегодняшнюю ячейку: (номер, награда, уже была открыта); номер 0 — календарь закрыт."""
+    day = ev.advent_day()
+    if not day:
+        return 0, None, False
+    xp = 0
+    with user_record(uid) as rec:
+        _ensure_profile_fields(rec)
+        bucket = _ny_bucket(rec)
+        if str(day) in bucket["opened"]:
+            return day, bucket["opened"][str(day)], True
+        reward = ev.roll_advent(day, rec.get("inventory", []))
+        if reward.get("xp") and not season_active():
+            reward = {"coins": reward["xp"]}        # пропуск закончился — опыт отдаём монетами
+        rec["coins"] = int(rec.get("coins", 0) or 0) + int(reward.get("coins", 0))
+        ev.credit_trees(bucket, reward.get("trees", 0), "advent")
+        _grant_reward(rec, {"item": reward["item"]} if reward.get("item") else {})
+        xp = int(reward.get("xp", 0))
+        bucket["opened"][str(day)] = reward
+        if len(bucket["opened"]) >= ev.ADVENT_TITLE_CELLS:
+            _grant_reward(rec, {"title": ev.ADVENT_TITLE})
+    if xp:
+        award_season_xp(uid, xp, "advent")
+    _update_matching_quests(uid, "advent_open")
+    return day, reward, False
+
+
+def _ny_buy(uid, item_id):
+    """Покупка в новогодней лавке; текст для игрока."""
+    item = NEWYEAR_SHOP_ITEMS.get(item_id)
+    if not item or not newyear_shop_open():
+        raise ValueError("not for sale")
+    with user_record(uid) as rec:
+        _ensure_profile_fields(rec)
+        inv = rec.setdefault("inventory", [])
+        if item_id in inv:
+            return "Уже куплено"
+        if not ev.spend_trees(_ny_bucket(rec), item["price"]):
+            raise ValueError("not enough trees")
+        inv.append(item_id)
+        _apply_cosmetic(rec, item_id, item)
+    _update_matching_quests(uid, "ny_buy")
+    return f"🎄 Куплено и надето: {item['name']}"
+
+
+def _ny_exchange(uid, packs):
+    if not newyear_shop_open():
+        raise ValueError("not for sale")
+    with user_record(uid) as rec:
+        _ensure_profile_fields(rec)
+        coins = ev.exchange_trees(_ny_bucket(rec), packs)
+        if not coins:
+            raise ValueError("not enough trees")
+        rec["coins"] = int(rec.get("coins", 0) or 0) + coins
+    return coins
+
+
+def _ny_cell_label(day, bucket, today):
+    if str(day) in bucket["opened"]:
+        return "✅"
+    if day == today:
+        return f"🎁{day}"
+    if today and day < today or not today and ev.is_event_finished(ev.NEWYEAR):
+        return "·"                         # пропущена
+    return "🎄" if day == ev.ADVENT_DAYS else str(day)
+
+
+def _ny_text(uid):
+    bucket = _ny_bucket(load_user_record(uid))
+    start, end = ev.event_window(ev.NEWYEAR)
+    _, shop_end = ev.event_window(ev.NEWYEAR_SHOP)
+    today = ev.advent_day()
+    lines = ["🎄 <b>Адвент-календарь</b>"]
+    if today:
+        lines.append(f"Ячейка {today} из {ev.ADVENT_DAYS} · последняя — {end:%d.%m}")
+    elif not ev.is_event_finished(ev.NEWYEAR):
+        lines.append(f"Календарь откроется {start:%d.%m}. Готовим подарки!")
+    else:
+        lines.append(f"Календарь закончился. Лавка и обмен работают до {shop_end:%d.%m} включительно.")
+    lines += [
+        f"Открыто ячеек: {len(bucket['opened'])}/{ev.ADVENT_DAYS}",
+        f"Ваши ёлочки: <b>{bucket['trees']}</b> 🎄",
+        "",
+        "Каждый день — одна ячейка: монеты, опыт пропуска, ёлочки или редкий предмет. "
+        "Пропущенная ячейка сгорает, так что заглядывайте каждый день.",
+        f"🎁 25-я ячейка — большой подарок: {_reward_text(ev.ADVENT_FINAL)}.",
+        f"🏷 Откройте {ev.ADVENT_TITLE_CELLS} ячеек — получите титул «{ev.ADVENT_TITLE}».",
+        "",
+        "<b>Где взять ёлочки:</b> календарь, победы (до "
+        f"{ev.trees_daily_game_cap()} 🎄 в день), новогодние квесты в разделе «Квесты».",
+        f"<b>Куда потратить:</b> новогодняя лавка или обмен: {ev.TREES_PER_COINS} 🎄 → {ev.COINS_PER_PACK} 🪙.",
+    ]
+    return "\n".join(lines)
+
+
+def _ny_kb(uid):
+    bucket = _ny_bucket(load_user_record(uid))
+    today = ev.advent_day()
+    kb = types.InlineKeyboardMarkup(row_width=5)
+    if today or ev.is_event_finished(ev.NEWYEAR):
+        for row in range(5):
+            kb.row(*[types.InlineKeyboardButton(_ny_cell_label(d, bucket, today), callback_data=f"ny_cell_{d}")
+                     for d in range(row * 5 + 1, row * 5 + 6)])
+    if newyear_shop_open():
+        kb.row(types.InlineKeyboardButton("🛍 Лавка", callback_data="ny_shop"),
+               types.InlineKeyboardButton("💱 Обмен", callback_data="ny_swap"))
+    kb.row(types.InlineKeyboardButton("📋 Квесты", callback_data="hub_quests"),
+           types.InlineKeyboardButton("🔄 Обновить", callback_data="ny_open"))
+    return kb
+
+
+def _ny_shop_text(uid):
+    rec = load_user_record(uid)
+    owned = set(rec.get("inventory", []))
+    _, shop_end = ev.event_window(ev.NEWYEAR_SHOP)
+    lines = [
+        "🛍 <b>Новогодняя лавка</b>",
+        f"Ваши ёлочки: <b>{_ny_bucket(rec)['trees']}</b> 🎄",
+        f"Предметы продаются до {shop_end:%d.%m} и останутся у вас навсегда.",
+        "",
+    ]
+    for item_id, item in NEWYEAR_SHOP_ITEMS.items():
+        lines.append(f"• {item['name']} — " + ("✅ куплено" if item_id in owned else f"{item['price']} 🎄"))
+    return "\n".join(lines)
+
+
+def _ny_shop_kb(uid):
+    owned = set(load_user_record(uid).get("inventory", []))
+    kb = types.InlineKeyboardMarkup()
+    for item_id, item in NEWYEAR_SHOP_ITEMS.items():
+        if item_id in owned:
+            kb.add(types.InlineKeyboardButton(f"✅ {item['name']}", callback_data=f"shop_apply_{item_id}"))
+        else:
+            kb.add(types.InlineKeyboardButton(f"🎄 {item['name']} ({item['price']})", callback_data=f"ny_buy_{item_id}"))
+    kb.add(types.InlineKeyboardButton("↩️ К календарю", callback_data="ny_open"))
+    return kb
+
+
+def _ny_swap_text(uid):
+    trees = _ny_bucket(load_user_record(uid))["trees"]
+    return (f"💱 <b>Обмен ёлочек</b>\n\nВаши ёлочки: <b>{trees}</b> 🎄\n"
+            f"Курс: {ev.TREES_PER_COINS} 🎄 → {ev.COINS_PER_PACK} 🪙. Обратно монеты в ёлочки не меняются.")
+
+
+def _ny_swap_kb(uid):
+    trees = _ny_bucket(load_user_record(uid))["trees"]
+    kb = types.InlineKeyboardMarkup()
+    for packs in NY_EXCHANGE_PACKS:
+        kb.add(types.InlineKeyboardButton(
+            f"{packs * ev.TREES_PER_COINS} 🎄 → {packs * ev.COINS_PER_PACK} 🪙", callback_data=f"ny_swap_{packs}"))
+    every = trees // ev.TREES_PER_COINS
+    if every > NY_EXCHANGE_PACKS[-1]:
+        kb.add(types.InlineKeyboardButton(
+            f"Всё: {every * ev.TREES_PER_COINS} 🎄 → {every * ev.COINS_PER_PACK} 🪙", callback_data=f"ny_swap_{every}"))
+    kb.add(types.InlineKeyboardButton("↩️ К календарю", callback_data="ny_open"))
+    return kb
+
+
+def show_newyear(chat_id, uid):
+    bot.send_message(chat_id, _ny_text(uid), parse_mode="HTML", reply_markup=_ny_kb(uid))
+
+
+def _event_screen(chat_id, uid):
+    """Кнопка и команда ивента ведут в тот праздник, что идёт сейчас."""
+    if newyear_shop_open() or ev.is_event_active(ev.NEWYEAR):
+        show_newyear(chat_id, uid)
+    elif halloween_active() or ev.is_event_finished(ev.HALLOWEEN):
+        show_halloween(chat_id, uid)
+
+
+@bot.message_handler(commands=["newyear", "advent"])
+def newyear_cmd(message):
+    uid = message.from_user.id
+    if not _guard_user(uid, chat_id=message.chat.id, action="event"):
+        return
+    show_newyear(message.chat.id, uid)
+
+
+_NY_ERRORS = {
+    "not enough trees": "Не хватает ёлочек 🎄",
+    "not for sale": "Лавка закрыта",
+}
+
+
+@bot.callback_query_handler(func=lambda c: c.data.startswith("ny_"))
+def newyear_callbacks(call):
+    uid = call.from_user.id
+    if not _guard_user(uid, chat_id=call.message.chat.id if call.message else uid, call_id=call.id, action="event"):
+        return
+    data = call.data
+    try:
+        if data == "ny_open":
+            bot.answer_callback_query(call.id)
+            safe_edit_message(call, _ny_text(uid), reply_markup=_ny_kb(uid), parse_mode="HTML")
+        elif data.startswith("ny_cell_"):
+            _ny_cell_callback(call, uid, int(data[len("ny_cell_"):]))
+        elif data == "ny_shop":
+            bot.answer_callback_query(call.id)
+            safe_edit_message(call, _ny_shop_text(uid), reply_markup=_ny_shop_kb(uid), parse_mode="HTML")
+        elif data.startswith("ny_buy_"):
+            bot.answer_callback_query(call.id, _ny_buy(uid, data[len("ny_buy_"):]))
+            safe_edit_message(call, _ny_shop_text(uid), reply_markup=_ny_shop_kb(uid), parse_mode="HTML")
+        elif data == "ny_swap":
+            bot.answer_callback_query(call.id)
+            safe_edit_message(call, _ny_swap_text(uid), reply_markup=_ny_swap_kb(uid), parse_mode="HTML")
+        elif data.startswith("ny_swap_"):
+            coins = _ny_exchange(uid, int(data[len("ny_swap_"):]))
+            bot.answer_callback_query(call.id, f"💱 +{coins} 🪙")
+            safe_edit_message(call, _ny_swap_text(uid), reply_markup=_ny_swap_kb(uid), parse_mode="HTML")
+        else:
+            bot.answer_callback_query(call.id)
+    except ValueError as e:
+        bot.answer_callback_query(call.id, _NY_ERRORS.get(str(e), str(e)), show_alert=True)
+    except Exception as e:
+        log_exception("newyear_callbacks", e, user_id=uid)
+        bot.answer_callback_query(call.id, "Ошибка ивента")
+
+
+def _ny_cell_callback(call, uid, day):
+    today = ev.advent_day()
+    opened = _ny_bucket(load_user_record(uid))["opened"]
+    if str(day) in opened:
+        bot.answer_callback_query(call.id, f"Ячейка {day}: {_reward_text(opened[str(day)])}", show_alert=True)
+        return
+    if day != today:
+        when = date.fromordinal(ev.advent_date(day))
+        note = (f"Ячейка {day} откроется {when:%d.%m}" if not today or day > today
+                else f"Ячейка {day} пропущена: её день прошёл")
+        bot.answer_callback_query(call.id, note, show_alert=True)
+        return
+    _, reward, _ = _ny_open_cell(uid)
+    sound = "🎆 " if day == ev.ADVENT_DAYS else "🎁 "
+    bot.answer_callback_query(call.id, f"{sound}Ячейка {day}: {_reward_text(reward)}", show_alert=True)
+    safe_edit_message(call, _ny_text(uid), reply_markup=_ny_kb(uid), parse_mode="HTML")
+
+
+# ---------------------------------------------------------------------------
+# Бонус за буст канала: 1000 монет за каждый голос Telegram Premium. Голосов у
+# премиума 4 на все каналы, за один канал можно отдать все четыре — до 4000.
+# Голос ушёл на другой канал — его 1000 списывается (баланс может уйти в
+# минус: иначе бонус забрали бы, потратили и перенесли голос).
+# Выданное сверяем с тем, что сейчас стоит за каналом по данным Telegram:
+# повтор или потеря события ничего не задвоят. Боту нужны права
+# администратора канала: без них Telegram не присылает события бустов.
+# ---------------------------------------------------------------------------
+BOOST_CHANNEL = (os.getenv("BOOST_CHANNEL") or REQUIRED_CHANNEL or "@minigamesbottgk").strip()
+BOOST_BONUS = int(os.getenv("BOOST_BONUS") or 1000)
+BOOST_MAX = 4
+
+
+def _boost_url():
+    return f"https://t.me/boost/{BOOST_CHANNEL.lstrip('@')}"
+
+
+def _is_boost_channel(chat):
+    target = BOOST_CHANNEL.lstrip("@").lower()
+    return str(getattr(chat, "id", "")) == target or (getattr(chat, "username", "") or "").lower() == target
+
+
+def _premium_boosts(uid):
+    """Сколько премиум-голосов человека сейчас за каналом; None — Telegram не ответил."""
+    try:
+        boosts = bot.get_user_chat_boosts(BOOST_CHANNEL, uid).boosts or []
+    except Exception as e:
+        log_exception("get_user_chat_boosts", e, user_id=uid)
+        return None
+    return sum(1 for b in boosts if getattr(b.source, "source", "") == "premium")
+
+
+def _boost_paid(rec):
+    """За сколько голосов бонус уже выдан."""
+    state = rec.get("boost") if isinstance(rec.get("boost"), dict) else {}
+    return int(state.get("count", 1 if state.get("active") else 0) or 0)
+
+
+def _boost_sync(uid, votes):
+    """Доводит выданный бонус до votes голосов; возвращает разницу в голосах (+ выдано, − списано)."""
+    votes = max(0, min(BOOST_MAX, int(votes)))
+    with user_record(uid) as rec:
+        _ensure_profile_fields(rec)
+        delta = votes - _boost_paid(rec)
+        if delta:
+            rec["coins"] = int(rec.get("coins", 0) or 0) + delta * BOOST_BONUS
+            rec["boost"] = {"count": votes, "active": votes > 0, "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+    return delta
+
+
+def _boost_notify(uid, delta, votes):
+    if not delta:
+        return
+    coins = _fmt_num(abs(delta) * BOOST_BONUS)
+    if delta > 0:
+        text = f"🚀 Спасибо за буст канала! +{coins} 🪙 уже на балансе. Голосов за канал: {votes}/{BOOST_MAX}."
+    else:
+        text = (f"Голос ушёл с нашего канала — {coins} 🪙 списано. Голосов за канал: {votes}/{BOOST_MAX}. "
+                "Вернёте голос — монеты вернутся.")
+    try:
+        bot.send_message(uid, text)
+    except Exception:
+        pass
+
+
+def _boost_event(uid, step):
+    """Событие буста: считаем голоса у Telegram, а если он не ответил — по самому событию."""
+    if not user_exists(uid, db_path=DB_FILE):
+        return
+    votes = _premium_boosts(uid)
+    if votes is None:
+        votes = _boost_paid(load_user_record(uid)) + step
+    votes = max(0, min(BOOST_MAX, votes))
+    _boost_notify(uid, _boost_sync(uid, votes), votes)
+
+
+def _boost_check(uid):
+    """Сверка по запросу игрока: (голосов сейчас, разница); (None, 0) — Telegram не ответил."""
+    votes = _premium_boosts(uid)
+    if votes is None:
+        return None, 0
+    votes = min(BOOST_MAX, votes)
+    return votes, _boost_sync(uid, votes)
+
+
+@bot.chat_boost_handler()
+def channel_boosted(update):
+    try:
+        source = update.boost.source
+        if getattr(source, "source", "") == "premium" and _is_boost_channel(update.chat) and source.user:
+            _boost_event(source.user.id, +1)
+    except Exception as e:
+        log_exception("chat_boost", e)
+
+
+@bot.removed_chat_boost_handler()
+def channel_unboosted(removed):
+    try:
+        source = removed.source
+        if getattr(source, "source", "") == "premium" and _is_boost_channel(removed.chat) and source.user:
+            _boost_event(source.user.id, -1)
+    except Exception as e:
+        log_exception("removed_chat_boost", e)
+
+
+def _boost_text(uid):
+    votes = _boost_paid(load_user_record(uid))
+    lines = [
+        "🚀 <b>Бонус за буст канала</b>",
+        "",
+        f"За каждый голос Telegram Premium — <b>{_fmt_num(BOOST_BONUS)} 🪙</b>. "
+        f"Голосов у премиума {BOOST_MAX}, и все можно отдать нашему каналу: до {_fmt_num(BOOST_MAX * BOOST_BONUS)} 🪙.",
+        "",
+        f"Ваши голоса за канал: <b>{votes}/{BOOST_MAX}</b> · получено {_fmt_num(votes * BOOST_BONUS)} 🪙",
+        "",
+        "1. Нажмите «Забустить» и отдайте голоса каналу.",
+        "2. Бонус придёт сам. Не пришёл — нажмите «Проверить».",
+        "",
+        "Бонус действует, пока действует голос: перенесёте его на другой канал — 1000 🪙 за этот голос спишутся.",
+    ]
+    return "\n".join(lines)
+
+
+def _boost_kb():
+    kb = types.InlineKeyboardMarkup()
+    kb.add(types.InlineKeyboardButton("🚀 Забустить канал", url=_boost_url()))
+    kb.add(types.InlineKeyboardButton("🔄 Проверить буст", callback_data="boost_check"))
+    return kb
+
+
+@bot.message_handler(commands=["boost"])
+def boost_cmd(message):
+    uid = message.from_user.id
+    if not _guard_user(uid, chat_id=message.chat.id, action="boost", require_subscription=False):
+        return
+    bot.send_message(message.chat.id, _boost_text(uid), parse_mode="HTML", reply_markup=_boost_kb())
+
+
+def _boost_check_note(votes, delta):
+    if votes is None:
+        return "Не получилось проверить буст — попробуйте чуть позже"
+    if delta > 0:
+        return f"🚀 Найдено голосов: {votes}/{BOOST_MAX}. +{_fmt_num(delta * BOOST_BONUS)} 🪙"
+    if delta < 0:
+        return f"Голосов за канал стало меньше: {votes}/{BOOST_MAX}. Списано {_fmt_num(-delta * BOOST_BONUS)} 🪙"
+    if votes:
+        return f"Голосов за канал: {votes}/{BOOST_MAX} — бонус за них уже у вас. Спасибо!"
+    return "Голосов за канал пока нет. Отдайте голос и проверьте снова"
+
+
+@bot.callback_query_handler(func=lambda c: c.data in ("boost_open", "boost_check"))
+def boost_callbacks(call):
+    uid = call.from_user.id
+    if not _guard_user(uid, call_id=call.id, action="boost", require_subscription=False):
+        return
+    if call.data == "boost_open":
+        bot.answer_callback_query(call.id)
+        bot.send_message(call.message.chat.id, _boost_text(uid), parse_mode="HTML", reply_markup=_boost_kb())
+        return
+    bot.answer_callback_query(call.id, _boost_check_note(*_boost_check(uid)), show_alert=True)
+    safe_edit_message(call, _boost_text(uid), reply_markup=_boost_kb(), parse_mode="HTML")
 
 # ---------------------------------------------------------------------------
 # Годовщина бота: подарок, карточка «Мой год», сезонный пропуск
@@ -3123,238 +3627,258 @@ def _render_onboarding_text(uid):
     )
 
 
-def _rooms_get_data():
-    d = load_data(include_users=False)
-    rooms = d.setdefault("rooms", {"pool": [], "active": {}, "free_title": ROOM_FREE_TITLE})
-    rooms.setdefault("pool", [])
-    rooms.setdefault("active", {})
-    rooms.setdefault("free_title", ROOM_FREE_TITLE)
-    return d, rooms
+# ---------------------------------- пати ----------------------------------
+# Пати — группа из пула, которую бот на время выдаёт компании: переименовывает
+# под хоста, раздаёт ссылку, проводит голосование за игру и запускает её.
+# Данные и правила — в core/party.py, здесь — Telegram: карточка лобби,
+# ссылки и кнопки. Состояние меняется только через _party_tx, одной
+# транзакцией. Вся пати говорит на языке хоста.
 
-def _rooms_active(rooms):
-    active = rooms.get("active")
-    return active if isinstance(active, dict) else {}
-
-
-def _room_generate_code(rooms):
-    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-    active = _rooms_active(rooms)
-    while True:
-        code = "".join(random.choice(alphabet) for _ in range(ROOM_CODE_LEN))
-        if code not in active:
-            return code
-
-def _room_pick_free_chat(rooms):
-    pool = rooms.get("pool") if isinstance(rooms.get("pool"), list) else []
-    busy = {r.get("chat_id") for r in _rooms_active(rooms).values() if isinstance(r, dict)}
-    for chat_id in pool:
-        if chat_id not in busy:
-            return chat_id
-    return None
-
-def _room_find_by_chat(rooms, chat_id):
-    for code, room in _rooms_active(rooms).items():
-        if isinstance(room, dict) and room.get("chat_id") == chat_id:
-            return code, room
-    return None, None
+PARTY_GAMES = [key for key, _ in ROOM_VOTE_GAMES]
+PARTY_GAME_TITLES = dict(ROOM_VOTE_GAMES)
+party.IDLE = ROOM_IDLE_TIMEOUT_SECONDS
 
 
-# game_key -> (название для подсказки, inline-запрос для кнопки запуска)
-ROOM_INLINE_GAMES = {
-    "ttt": ("крестики-нолики", "крестики-нолики"),
-    "chess": ("шахматы", "шахматы"),
-    "bship": ("морской бой", "морской бой"),
-    "mafia": ("Мафию", "мафия"),
-    "wordgame": ("словесную дуэль", "словесная дуэль"),
-    "quizgame": ("Викторину", "викторина"),
-    "combogame": ("комбо-битву", "комбо-битва"),
+def _party_tx(change):
+    """change(rooms) одной транзакцией; возвращает то, что вернул change."""
+    result = []
+
+    def mutate(rooms):
+        rooms = party.normalize(rooms)
+        result.append(change(rooms))
+        return rooms
+    update_state_key("rooms", mutate, default={}, db_path=DB_FILE)
+    _room_chats_cache["at"] = 0.0
+    return result[0]
+
+
+def _party_edit(code, change=None):
+    """(пати, результат change(пати)); (None, None), если пати уже закрыта."""
+    def run(rooms):
+        room = rooms["active"].get(code)
+        if room is None:
+            return None, None
+        return room, (change(room) if change else None)
+    return _party_tx(run)
+
+
+def _party_read():
+    return party.normalize(read_state_key("rooms", {}, db_path=DB_FILE))
+
+
+def _party_name(user):
+    return user.first_name or user.username or f"id{user.id}"
+
+
+def _party_link(code):
+    return f"https://t.me/{INLINE_BOT_USERNAME}?start=party_{code}"
+
+
+@contextmanager
+def _party_voice(room):
+    """Сообщения пати переводятся на язык хоста, кто бы ни нажал кнопку."""
+    previous = getattr(_i18n_ctx, "user", None)
+    _i18n_ctx.user = room.get("host_id")
+    try:
+        yield
+    finally:
+        _i18n_ctx.user = previous
+
+
+def _party_tr(room, text):
+    """Перевод на язык хоста заранее — для строк, которые склеиваются с числами."""
+    lang = _i18n_lang(room.get("host_id"))
+    return text if lang == "ru" else I18N.text(text, lang)
+
+
+def _party_card(code, room, now=None):
+    now = now or time.time()
+    members = list(room["members"].values())
+    lines = [
+        f"🎉 <b>Пати {code}</b>",
+        f"👑 Хост: {html.escape(room['host_name'])} · закроется через {max(1, int(room['ends_at'] - now) // 60)} мин",
+        f"👥 Игроки ({len(members)}): {html.escape(', '.join(members))}" if members
+        else "👥 Пока никого нет: ждём игроков по ссылке",
+        "",
+    ]
+    kb = types.InlineKeyboardMarkup()
+    if room["phase"] == party.VOTING:
+        counts = party.tally(room, PARTY_GAMES)
+        lines.append(f"🗳 <b>Голосуем за игру</b>: итоги через {max(0, int(room['vote_ends_at'] - now))} с")
+        buttons = [
+            types.InlineKeyboardButton(
+                _party_tr(room, PARTY_GAME_TITLES[key]) + (f" · {counts[key]}" if counts[key] else ""),
+                callback_data=f"pt_v_{code}_{i}")
+            for i, key in enumerate(PARTY_GAMES)
+        ]
+        for i in range(0, len(buttons), 2):
+            kb.row(*buttons[i:i + 2])
+        kb.row(types.InlineKeyboardButton("▶️ Начать сейчас", callback_data=f"pt_go_{code}"))
+    elif room["phase"] == party.PLAYING:
+        lines += [f"🎮 Сейчас играем: <b>{_party_tr(room, PARTY_GAME_TITLES.get(room['game'], room['game']))}</b>",
+                  "Доиграли? Жмите «Новая игра», проголосуем заново."]
+        kb.row(types.InlineKeyboardButton("🔁 Новая игра", callback_data=f"pt_new_{code}"))
+    else:
+        lines.append("Голосование за игру начнётся, когда зайдёт первый игрок.")
+    kb.row(types.InlineKeyboardButton("📨 Позвать друзей", url=_party_share_url(code, room["host_id"])),
+           types.InlineKeyboardButton("🚪 Выйти", callback_data=f"pt_leave_{code}"))
+    kb.row(types.InlineKeyboardButton("⛔ Закрыть пати", callback_data=f"pt_close_{code}"))
+    return "\n".join(lines), kb
+
+
+def _party_share_url(code, uid):
+    """Ссылка «поделиться» с приглашением на языке того, кто зовёт."""
+    text, lang = f"Заходи в пати {code} — сыграем вместе!", _i18n_lang(uid)
+    return "https://t.me/share/url?" + urllib.parse.urlencode(
+        {"url": _party_link(code), "text": text if lang == "ru" else I18N.text(text, lang)})
+
+
+def _party_post_card(code, room):
+    """Новая карточка внизу чата; старая удаляется, чтобы кнопки были одни."""
+    text, kb = _party_card(code, room)
+    with _party_voice(room):
+        msg = bot.send_message(room["chat_id"], text, parse_mode="HTML", reply_markup=kb)
+    old = room.get("card_id")
+
+    def remember(fresh):
+        fresh["card_id"] = msg.message_id
+        fresh["first_msg_id"] = fresh.get("first_msg_id") or msg.message_id
+    _party_edit(code, remember)
+    if old:
+        try:
+            bot.delete_message(room["chat_id"], old)
+        except Exception:
+            pass
+
+
+def _party_refresh_card(code, room):
+    """Обновляет карточку на месте; если её нет — присылает новую."""
+    if not room.get("card_id"):
+        _party_post_card(code, room)
+        return
+    text, kb = _party_card(code, room)
+    try:
+        with _party_voice(room):
+            bot.edit_message_text(text, room["chat_id"], room["card_id"], parse_mode="HTML", reply_markup=kb)
+    except Exception as e:
+        if "message is not modified" not in str(e):
+            _party_post_card(code, room)
+
+
+def _party_say(room, text, **kwargs):
+    try:
+        with _party_voice(room):
+            return bot.send_message(room["chat_id"], text, **kwargs)
+    except Exception as e:
+        log_exception("party_say", e)
+        return None
+
+
+def _party_invite_link(code, room):
+    """Своя ссылка у каждой пати: при закрытии её отзываем, и в следующую пати по ней не войти."""
+    if room.get("invite_link"):
+        return room["invite_link"]
+    try:
+        link = bot.create_chat_invite_link(room["chat_id"], name=f"party {code}", expire_date=int(room["ends_at"])).invite_link
+    except Exception as e:
+        log_exception("party_invite_link", e)
+        return None
+    _party_edit(code, lambda fresh: fresh.update(invite_link=link))
+    return link
+
+
+def _party_finish_vote(code, force=False):
+    """Итог голосования и запуск игры. Решает транзакция: два финиша подряд не запустят две игры."""
+    now = time.time()
+
+    def finish(room):
+        if not force and now < room["vote_ends_at"]:
+            return None
+        return party.finish_vote(room, PARTY_GAMES, now)
+    room, game = _party_edit(code, finish)
+    if not game:
+        return False
+    for uid in room["members"]:
+        try:
+            _record_game_play(int(uid), game, session_id=code)
+        except Exception as e:
+            log_exception("party_record_play", e, user_id=uid)
+    _party_post_card(code, room)
+    _party_say(room, f"✅ Выбрана игра: {PARTY_GAME_TITLES[game]}\n{room_game_start_text(game)}")
+    try:
+        with _party_voice(room):
+            room_game_launch(bot, room["chat_id"], code, room)
+    except Exception as e:
+        log_exception("party_launch", e)
+    return True
+
+
+def _party_start_vote(code):
+    room, _ = _party_edit(code, lambda room: party.start_vote(room, time.time()))
+    if room:
+        cleanup_room_runtime_state(code)
+        _party_post_card(code, room)
+    return room
+
+
+def _party_kick(chat_id, uid):
+    """Убрать из группы, не запрещая вернуться: бан и сразу разбан."""
+    try:
+        bot.ban_chat_member(chat_id, uid, until_date=int(time.time()) + 60)
+        bot.unban_chat_member(chat_id, uid, only_if_banned=True)
+    except Exception:
+        pass
+
+
+_PARTY_CLOSE_REASONS = {
+    "expired": "прошёл час",
+    "idle": "долго никто не играл",
+    "host": "хост закрыл пати",
+    "admin": "закрыта администратором",
+    "empty": "все вышли",
 }
 
 
-def _room_game_start_text(game_key):
-    if is_room_game(game_key):
-        return room_game_start_text(game_key)
-    entry = ROOM_INLINE_GAMES.get(game_key)
-    if not entry:
-        return "Игра выбрана."
-    return f"Запуск: напишите <code>@{INLINE_BOT_USERNAME}</code> и выберите {entry[0]}."
-
-def _room_launch_kb(game_key):
-    if is_room_game(game_key):
-        return None
-    entry = ROOM_INLINE_GAMES.get(game_key)
-    if not entry:
-        return None
-    kb = types.InlineKeyboardMarkup()
-    kb.add(types.InlineKeyboardButton("▶️ Запустить игру", switch_inline_query_current_chat=entry[1]))
-    return kb
-
-def _room_post_game_prompt(chat_id, code):
-    kb = types.InlineKeyboardMarkup()
-    kb.row(
-        types.InlineKeyboardButton("✅ Да", callback_data=f"room_continue_yes_{code}"),
-        types.InlineKeyboardButton("❌ Нет", callback_data=f"room_continue_no_{code}")
-    )
+def _party_wipe(chat_id, first_id):
+    """Удаляет всю переписку пати: следующая компания получает чистую группу."""
     try:
-        msg = bot.send_message(chat_id, "🔁 Продолжаем?", reply_markup=kb)
-        _room_track_message_id(chat_id, getattr(msg, "message_id", None))
+        last_id = bot.send_message(chat_id, "🧹 Освобождаю группу…").message_id
     except Exception:
-        pass
-
-def _room_game_end_kb(code):
-    kb = types.InlineKeyboardMarkup()
-    kb.add(types.InlineKeyboardButton("🏁 Игра завершена", callback_data=f"room_game_end_{code}"))
-    return kb
-
-def _room_track_message_id(chat_id, message_id):
-    if not chat_id or not message_id:
         return
-    msg_list = room_messages.setdefault(chat_id, [])
-    msg_list.append(message_id)
-    if ROOM_MESSAGE_BUFFER and len(msg_list) > ROOM_MESSAGE_BUFFER:
-        room_messages[chat_id] = msg_list[-ROOM_MESSAGE_BUFFER:]
-
-def _room_start_vote(chat_id, code):
-    options = [title for _, title in ROOM_VOTE_GAMES]
-    keys = [key for key, _ in ROOM_VOTE_GAMES]
-    try:
-        msg = bot.send_poll(chat_id, "Выберите игру голосованием:", options, is_anonymous=False, allows_multiple_answers=False)
-        poll_id = msg.poll.id
-        _room_track_message_id(chat_id, msg.message_id)
-    except Exception:
-        poll_id = None
-    d, rooms = _rooms_get_data()
-    room = _rooms_active(rooms).get(code, {})
-    room["vote_options"] = keys
-    if poll_id:
-        room["poll_id"] = poll_id
-        room_polls[poll_id] = {"code": code, "options": keys}
-    rooms["active"][code] = room
-    save_data(d)
-
-    def finalize():
-        time.sleep(ROOM_VOTE_SECONDS)
-        _room_finalize_vote(code)
-    Thread(target=finalize, daemon=True).start()
-
-def _room_finalize_vote(code):
-    d, rooms = _rooms_get_data()
-    room = rooms.get("active", {}).get(code)
-    if not isinstance(room, dict):
-        return
-    if room.get("game"):
-        return
-    options = room.get("vote_options", [])
-    votes = room.get("votes", {})
-    if not options:
-        return
-    tally = {i: 0 for i in range(len(options))}
-    if isinstance(votes, dict):
-        for opt in votes.values():
-            try:
-                idx = int(opt)
-            except Exception:
-                continue
-            if idx in tally:
-                tally[idx] += 1
-    best = max(tally.values())
-    if best > 0:
-        winner_idx = random.choice([i for i, v in tally.items() if v == best])
-    else:
-        winner_idx = random.randrange(0, len(options))
-    chosen_key = options[winner_idx]
-    room["game"] = chosen_key
-    room["status"] = "active"
-    room["last_activity_at"] = time.time()
-    rooms["active"][code] = room
-    save_data(d)
-    for player_id in room.get("participants", []) or []:
+    ids = list(range(first_id or last_id, last_id + 1))
+    for i in range(0, len(ids), 100):
         try:
-            _record_game_play(int(player_id), chosen_key, session_id=code)
-        except Exception:
-            pass
-    try:
-        msg1 = bot.send_message(
-            room["chat_id"],
-            f"✅ Выбрана игра: {GAME_TITLES.get(chosen_key, chosen_key)}\n\n{_room_game_start_text(chosen_key)}",
-            parse_mode="HTML"
-        )
-        _room_track_message_id(room["chat_id"], getattr(msg1, "message_id", None))
-        launch_kb = _room_launch_kb(chosen_key)
-        if launch_kb:
-            msg_launch = bot.send_message(
-                room["chat_id"],
-                "Нажмите, чтобы сразу открыть игру в этом чате:",
-                reply_markup=launch_kb
-            )
-            _room_track_message_id(room["chat_id"], getattr(msg_launch, "message_id", None))
-        msg2 = bot.send_message(
-            room["chat_id"],
-            "Когда закончите партию, нажмите кнопку ниже.",
-            reply_markup=_room_game_end_kb(code)
-        )
-        _room_track_message_id(room["chat_id"], getattr(msg2, "message_id", None))
-    except Exception:
-        pass
+            bot.delete_messages(chat_id, ids[i:i + 100])
+        except Exception as e:
+            log_exception("party_wipe", e)
 
-    try:
-        if is_room_game(chosen_key):
-            room_game_launch(bot, room["chat_id"], code, room)
-            return
-        if chosen_key == "reaction":
-            _reaction_start(room["chat_id"], room.get("creator_id"))
-        elif chosen_key == "blackjack":
-            msg = _bj_send_table(room["chat_id"])
-            _room_track_message_id(room["chat_id"], getattr(msg, "message_id", None))
-    except Exception:
-        pass
 
-def _room_close(code, reason=""):
-    d, rooms = _rooms_get_data()
-    active = _rooms_active(rooms)
-    room = active.pop(code, None)
-    if not isinstance(room, dict):
+def _room_close(code, reason="host"):
+    """Закрывает пати и освобождает группу: отзывает ссылку, выводит игроков, чистит переписку."""
+    room = _party_tx(lambda rooms: rooms["active"].pop(code, None))
+    if room is None:
         return False
-    chat_id = room.get("chat_id")
-
-    try:
-        old_link = room.get("invite_link")
-        if old_link:
-            bot.revoke_chat_invite_link(chat_id, old_link)
-        bot.create_chat_invite_link(chat_id)
-    except Exception:
-        pass
-
-    try:
-        bot.set_chat_title(chat_id, rooms.get("free_title", ROOM_FREE_TITLE))
-    except Exception:
-        pass
-
-    participants = set(room.get("participants", []) or [])
-    participants.update(room_participants.get(chat_id, set()))
-    for uid in participants:
-        try:
-            bot.kick_chat_member(chat_id, uid)
-            bot.unban_chat_member(chat_id, uid)
-        except Exception:
-            pass
-
-    for mid in room_messages.get(chat_id, []):
-        try:
-            bot.delete_message(chat_id, mid)
-        except Exception:
-            pass
-
-    room_messages.pop(chat_id, None)
-    room_participants.pop(chat_id, None)
+    chat_id = room["chat_id"]
     cleanup_room_runtime_state(code)
-    rooms["active"] = active
-    save_data(d)
-
+    if room.get("invite_link"):
+        try:
+            bot.revoke_chat_invite_link(chat_id, room["invite_link"])
+        except Exception:
+            pass
+    for uid in room["members"]:
+        _party_kick(chat_id, int(uid))
     try:
-        bot.send_message(chat_id, f"⏳ Пати закрыто. {('Причина: ' + reason) if reason else ''}\nГруппа освобождена.")
+        bot.set_chat_title(chat_id, _party_read().get("free_title") or party.FREE_TITLE)
     except Exception:
         pass
+    _party_wipe(chat_id, room.get("first_msg_id"))
+    why = _PARTY_CLOSE_REASONS.get(reason, reason)
+    try:
+        with _party_voice(room):
+            bot.send_message(room["host_id"], f"🔒 Пати {code} закрыта: {why}.\nСоздать новую: /party")
+    except Exception:
+        pass
+    LOGGER.info("Пати %s закрыта: %s", code, why)
     return True
 
 try:
@@ -3417,23 +3941,33 @@ def _games_watchdog(interval=60):
 
 
 def _rooms_watchdog():
-    while not _shutdown_event.is_set():
+    """Сроки пати: конец голосования, простой и час жизни. Сроки лежат в базе — перезапуск их не теряет."""
+    refreshed = {}
+    while not _shutdown_event.wait(5):
+        now = time.time()
         try:
-            _, rooms = _rooms_get_data()
-            now_ts = time.time()
-            for code, room in list(_rooms_active(rooms).items()):
-                if not isinstance(room, dict):
-                    continue
-                ends_at = float(room.get("ends_at") or 0)
-                if ends_at and now_ts >= ends_at:
-                    _room_close(code, reason="таймер 1 час")
-                    continue
-                last_activity_at = float(room.get("last_activity_at") or room.get("created_at") or 0)
-                if last_activity_at and now_ts - last_activity_at >= ROOM_IDLE_TIMEOUT_SECONDS:
-                    _room_close(code, reason="нет активности")
+            rooms = _party_read()
+            jobs = party.due(rooms, now)
         except Exception:
             LOGGER.exception("rooms watchdog failed")
-        _shutdown_event.wait(30)
+            continue
+        for code, job in jobs:
+            try:
+                if job == "vote":
+                    _party_finish_vote(code)
+                else:
+                    _room_close(code, reason=job)
+            except Exception:
+                LOGGER.exception("party %s: %s failed", code, job)
+        # обратный отсчёт голосования на карточке
+        for code, room in rooms["active"].items():
+            if room["phase"] == party.VOTING and room.get("card_id") and now - refreshed.get(code, 0) >= 15 \
+                    and now < room["vote_ends_at"] - 5 and (code, "vote") not in jobs:
+                refreshed[code] = now
+                try:
+                    _party_refresh_card(code, room)
+                except Exception:
+                    LOGGER.exception("party %s: card refresh failed", code)
 
 
 def _apply_cosmetic(rec, item_id, item):
@@ -3483,6 +4017,8 @@ def _shop_render_text(uid):
         lines.append("")
     if halloween_active():
         lines.append("🎃 Идёт «Ночь тыкв»: загляните в хеллоуин-лавку!")
+    if newyear_shop_open():
+        lines.append("🎄 Открыта новогодняя лавка: предметы за ёлочки!")
     return "\n".join(lines)
 
 
@@ -3499,6 +4035,8 @@ def _shop_items_kb(uid):
         kb.add(types.InlineKeyboardButton(f"✅ {item['name']}", callback_data=f"shop_apply_{item_id}"))
     if halloween_active():
         kb.add(types.InlineKeyboardButton("🎃 Хеллоуин-лавка", callback_data="hw_shop"))
+    if newyear_shop_open():
+        kb.add(types.InlineKeyboardButton("🎄 Новогодняя лавка", callback_data="ny_shop"))
     kb.add(types.InlineKeyboardButton("🔄 Обновить", callback_data="shop_open"))
     return kb
 
@@ -3558,7 +4096,7 @@ def _notify_quest_completed(user_id, quest):
             user_id,
             "✅ Квест выполнен!\n"
             f"{quest['title']}\n"
-            f"Награда: {quest['reward']}\n"
+            f"Награда: {_reward_text(quest['reward'])}\n"
             "Откройте раздел квестов, чтобы забрать награду."
         )
     except Exception as e:
@@ -3604,6 +4142,8 @@ def update_quest_progress(user_id, quest_type, quest_id, amount=1):
         reset_seasonal_quests(user_id)
     elif quest_type == ev.HALLOWEEN:
         reset_halloween_quests(user_id)
+    elif quest_type == ev.NEWYEAR:
+        reset_newyear_quests(user_id)
     completed = None
     with user_record(user_id) as rec:
         progress = _quests_progress_in(rec)
@@ -3636,6 +4176,8 @@ def claim_quest_reward(user_id, quest_type, quest_id):
             if field in reward:
                 rec[field] = rec.get(field, 0) + reward[field]
         pumpkins = ev.credit(_hw_bucket(rec), reward.get("pumpkins", 0), "quest") if reward.get("pumpkins") else 0
+        if reward.get("trees"):
+            ev.credit_trees(_ny_bucket(rec), reward["trees"], "quest")
         progress["claimed"].append(quest_id)
     if pumpkins:
         _hw_bump_total(pumpkins)
@@ -4414,7 +4956,6 @@ mafia_games = BoundedGames()
 games_tetris = {}
 reaction_games = BoundedGames()
 blackjack_games = BoundedGames()
-room_polls = {}
 pm_ttt_games = BoundedGames()
 find_queue = {}
 find_matches = {}
@@ -4422,8 +4963,6 @@ find_matches = {}
 FIND_ONLINE_TTL = 300
 FIND_VOTE_SECONDS = 45
 MATCHMAKING_GAMES = ("ttt", "bship", "chess")
-room_messages = {}
-room_participants = {}
 
 # Слово -> подсказка
 HANGMAN_WORDS = {
@@ -4772,7 +5311,6 @@ def _reaction_start(chat_id, uid):
     try:
         msg = bot.send_message(chat_id, "⚡ Блиц-реакция\nЖдите сигнала и нажмите кнопку!", reply_markup=_reaction_keyboard(gid))
         state["msg_id"] = msg.message_id
-        _room_track_message_id(chat_id, msg.message_id)
     except Exception:
         state["msg_id"] = None
 
@@ -6369,6 +6907,8 @@ def start(message):
         show_halloween(message.chat.id, uid)
     elif payload == ["idea"] and message.chat.type == "private":
         start_idea_dialog(message.chat.id, uid)
+    elif payload and payload[0].startswith("party_") and message.chat.type == "private":
+        _party_join(message.chat.id, uid, payload[0][len("party_"):])
 
 
 @bot.message_handler(commands=["ref", "invite"])
@@ -8029,6 +8569,19 @@ def _announcement(name, kind="start"):
             "Первые 10 в топе получат титул «Король тыкв 2026»."
         )
         label, data = "🎃 Открыть ивент", "hw_open"
+    elif name == ev.NEWYEAR:
+        _, end = ev.event_window(ev.NEWYEAR)
+        _, shop_end = ev.event_window(ev.NEWYEAR_SHOP)
+        text = (
+            "🎄 Открылся адвент-календарь!\n\n"
+            f"25 дней до {end:%d.%m} — каждый день новая ячейка с подарком:\n"
+            "• монеты, опыт пропуска, ёлочки 🎄 или редкий предмет\n"
+            f"• 25-я ячейка — {_reward_text(ev.ADVENT_FINAL)}\n"
+            f"• {ev.ADVENT_TITLE_CELLS} открытых ячеек — титул «{ev.ADVENT_TITLE}»\n\n"
+            f"Ёлочки тратьте в новогодней лавке или меняйте на монеты до {shop_end:%d.%m}. "
+            "А в «Квестах» ждут новогодние задания."
+        )
+        label, data = "🎁 Открыть первую ячейку", "ny_open"
     else:
         _, end = ev.event_window(ev.ANNIVERSARY)
         text = (
@@ -8142,10 +8695,10 @@ def check_event_announcements(today=None):
     started = []
     if not EVENT_ANNOUNCEMENTS_ENABLED:
         return started
-    for name in (ev.HALLOWEEN, ev.ANNIVERSARY):
+    for name in (ev.HALLOWEEN, ev.ANNIVERSARY, ev.NEWYEAR):
         if _event_in_real_window(name, today):
             kind = "start"
-        elif _event_just_ended(name, today):
+        elif _event_just_ended(name, today) and name != ev.NEWYEAR:     # о конце календаря напомнит лавка
             kind = "end"
         else:
             continue
@@ -8471,10 +9024,11 @@ def admin_panel_callbacks(call):
                 if not isinstance(room, dict):
                     continue
                 chat_id = room.get("chat_id")
-                creator = room.get("creator_name") or room.get("creator_id")
+                creator = room.get("host_name") or room.get("creator_name") or room.get("host_id")
                 ends_at = room.get("ends_at")
                 ends_str = datetime.fromtimestamp(ends_at).strftime("%Y-%m-%d %H:%M:%S") if ends_at else "—"
-                text += f"• {code} | chat {chat_id} | {creator} | до {ends_str}\n"
+                players = len(room.get("members") or room.get("participants") or [])
+                text += f"• {code} | chat {chat_id} | {creator} | игроков {players} | до {ends_str}\n"
         else:
             text += "Нет активных комнат."
         safe_edit_message(call, text, reply_markup=_admin_back_kb(data))
@@ -8979,234 +9533,189 @@ def achievements_btn(message):
         return
     bot.send_message(message.chat.id, _render_achievements_text(message.from_user.id))
 
-@bot.message_handler(func=lambda m: m.text == "🏠 Пати")
-def room_menu_btn(message):
-    bot.send_message(
-        message.chat.id,
-        "🏠 Пати:\n"
-        "• Создать: /party\n"
-        "• Войти по коду: /party_join <КОД>\n"
-        "• Выйти: /party_leave <КОД>\n"
-        "• Статус в группе: /party_status\n"
-        "• Для админов групп: /party_register или /party_unregister"
-    )
+# ------------------------------ пати: команды и кнопки ------------------------------
 
-@bot.message_handler(commands=["party_register"])
-def room_register_cmd(message):
-    if message.chat.type not in ("group", "supergroup"):
-        bot.send_message(message.chat.id, "Команду /party_register можно использовать только в группе.")
+party_code_wait = {}            # uid -> когда бот попросил прислать код пати
+PARTY_CODE_WAIT_SECONDS = 300
+PARTY_CODE_RE = re.compile(rf"^[A-Za-z0-9]{{{party.CODE_LEN}}}$")
+_PARTY_STATE_LINES = {
+    party.WAITING: "⏳ Ждём первого игрока",
+    party.VOTING: "🗳 Идёт голосование за игру",
+}
+
+
+def _party_home(chat_id, uid):
+    """Экран пати в личке: своя пати или кнопки «Создать» и «Войти по коду»."""
+    code, room = party.find_by_user(_party_read(), uid)
+    kb = types.InlineKeyboardMarkup()
+    if room:
+        link = _party_invite_link(code, room)
+        state = _PARTY_STATE_LINES.get(room["phase"]) or \
+            f"🎮 Сейчас играем: {PARTY_GAME_TITLES.get(room['game'], room['game'])}"
+        text = (f"🎉 <b>Ваша пати {code}</b>\n"
+                f"👑 Хост: {html.escape(room['host_name'])}\n"
+                f"👥 Игроков в группе: {len(room['members'])}\n"
+                f"{state}\n\n"
+                f"Друзья заходят по приглашению или по коду {code} через /party_join.")
+        if link:
+            kb.add(types.InlineKeyboardButton("🚪 Открыть группу", url=link))
+        kb.add(types.InlineKeyboardButton("📨 Позвать друзей", url=_party_share_url(code, uid)))
+        kb.row(types.InlineKeyboardButton("🚪 Выйти", callback_data=f"pt_leave_{code}"))
+        if room["host_id"] == uid:
+            kb.row(types.InlineKeyboardButton("⛔ Закрыть пати", callback_data=f"pt_close_{code}"))
+    else:
+        text = ("🎉 <b>Пати</b>: отдельная группа для вашей компании на час.\n\n"
+                "Создайте пати и позовите друзей по ссылке. В группе проголосуете за игру, "
+                "и бот сразу её запустит: камень-ножницы-бумага, дуэль, морской бой, викторина, "
+                "комбо-битва или мафия.")
+        kb.add(types.InlineKeyboardButton("➕ Создать пати", callback_data="pt_create"))
+        kb.add(types.InlineKeyboardButton("🔑 Войти по коду", callback_data="pt_code"))
+    bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=kb)
+
+
+def _party_create(chat_id, user):
+    def run(rooms):
+        code, room = party.find_by_user(rooms, user.id)
+        if room:
+            return code, room, False
+        room = party.create(rooms, user.id, _party_name(user), time.time())
+        return (room["code"] if room else None), room, bool(room)
+    code, room, created = _party_tx(run)
+    if room is None:
+        bot.send_message(chat_id, "😔 Все группы для пати сейчас заняты. Попробуйте через несколько минут.")
         return
-    # Группа из пула принимает чужие пати — её владелец видел бы игроков и их сообщения
-    if not _is_bot_admin(message.from_user.id) or not _is_group_admin(message.chat.id, message.from_user.id):
-        bot.send_message(message.chat.id, "⛔ Добавить группу в пул пати может только администратор бота.")
+    if not created:
+        _party_home(chat_id, user.id)
         return
-    d, rooms = _rooms_get_data()
-    pool = rooms.get("pool", [])
-    if message.chat.id not in pool:
-        pool.append(message.chat.id)
-    rooms["pool"] = pool
-    rooms["free_title"] = rooms.get("free_title", ROOM_FREE_TITLE)
-    save_data(d)
+    link = _party_invite_link(code, room)
+    if not link:
+        # без ссылки в группу никто не попадёт: бот потерял права администратора
+        _room_close(code, reason="нет прав на ссылку-приглашение")
+        bot.send_message(chat_id, "❌ Не получилось подготовить группу. Попробуйте ещё раз чуть позже.")
+        return
+    _party_post_card(code, room)
     try:
-        bot.set_chat_title(message.chat.id, rooms.get("free_title", ROOM_FREE_TITLE))
+        bot.set_chat_title(room["chat_id"], f"🎉 Пати {room['host_name']}"[:128])
     except Exception:
         pass
-    bot.send_message(message.chat.id, "✅ Группа зарегистрирована как пати. Статус: свободно.")
+    with user_record(user.id) as rec:
+        _ensure_profile_fields(rec)
+        rec["rooms_created"] = int(rec.get("rooms_created", 0) or 0) + 1
+    _check_achievements(user.id)
+    kb = types.InlineKeyboardMarkup()
+    kb.add(types.InlineKeyboardButton("🚪 Войти в группу", url=link))
+    kb.add(types.InlineKeyboardButton("📨 Позвать друзей", url=_party_share_url(code, user.id)))
+    bot.send_message(
+        chat_id,
+        f"✅ Пати {code} создана!\n\n"
+        "Заходите в группу и зовите друзей: им хватит ссылки-приглашения или кода.\n"
+        "Голосование за игру начнётся, когда в группу зайдёт первый игрок.\n"
+        "Через час или после 15 минут тишины пати закроется сама.",
+        reply_markup=kb,
+    )
 
-@bot.message_handler(commands=["room_unregister", "party_unregister"])
-def room_unregister_cmd(message):
-    if message.chat.type not in ("group", "supergroup"):
-        bot.send_message(message.chat.id, "Команду /room_unregister можно использовать только в группе.")
+
+def _party_join(chat_id, uid, code):
+    code = code.strip().upper()
+    rooms = _party_read()
+    room = rooms["active"].get(code)
+    if room is None:
+        bot.send_message(chat_id, f"❌ Пати с кодом {code} нет: возможно, она уже закрылась.")
         return
-    if not _is_group_admin(message.chat.id, message.from_user.id):
-        bot.send_message(message.chat.id, "⛔ Только администратор может удалить комнату из пула.")
+    other_code, _ = party.find_by_user(rooms, uid)
+    if other_code and other_code != code:
+        bot.send_message(chat_id, f"Вы уже в пати {other_code}. Сначала выйдите из неё: /party_leave")
         return
-    d, rooms = _rooms_get_data()
-    pool = rooms.get("pool", [])
-    if message.chat.id in pool:
-        pool = [cid for cid in pool if cid != message.chat.id]
-        rooms["pool"] = pool
-        save_data(d)
-        bot.send_message(message.chat.id, "✅ Группа удалена из пула комнат.")
+    link = _party_invite_link(code, room)
+    if not link:
+        bot.send_message(chat_id, "❌ Не получилось получить ссылку в группу. Попробуйте позже.")
+        return
+    kb = types.InlineKeyboardMarkup()
+    kb.add(types.InlineKeyboardButton("🚪 Войти в группу", url=link))
+    bot.send_message(chat_id, f"🎉 Пати {code}, хост: {room['host_name']}.\nНажмите кнопку, чтобы войти в группу.",
+                     reply_markup=kb)
+
+
+def _party_leave(uid, code=None):
+    """Выводит человека из пати; текст ответа для него."""
+    if code is None:
+        code, _ = party.find_by_user(_party_read(), uid)
+    if not code:
+        return "Вы сейчас не в пати."
+    room, was = _party_edit(code, lambda room: party.remove_member(room, uid, time.time()))
+    if room is None:
+        return "Эта пати уже закрыта."
+    if not was and room["host_id"] != uid:
+        return "Вы не в этой пати."
+    _party_kick(room["chat_id"], uid)
+    _party_after_leave(code, room, uid)
+    return f"✅ Вы вышли из пати {code}."
+
+
+def _party_after_leave(code, room, uid):
+    remove_room_game_player(code, uid)
+    if not room["members"]:
+        _room_close(code, reason="empty")
     else:
-        bot.send_message(message.chat.id, "ℹ️ Эта группа не зарегистрирована.")
+        _party_refresh_card(code, room)
 
-@bot.message_handler(commands=["room_status", "party_status"])
-def room_status_cmd(message):
-    if message.chat.type not in ("group", "supergroup"):
-        bot.send_message(message.chat.id, "Команда доступна только в группе.")
-        return
-    d, rooms = _rooms_get_data()
-    code, room = _room_find_by_chat(rooms, message.chat.id)
-    if not room:
-        bot.send_message(message.chat.id, "ℹ️ Эта группа сейчас свободна.")
-        return
-    ends_at = room.get("ends_at")
-    ends_str = datetime.fromtimestamp(ends_at).strftime("%Y-%m-%d %H:%M:%S") if ends_at else "—"
-    bot.send_message(message.chat.id, f"🔒 Пати занят\nКод: {code}\nДо: {ends_str}")
 
-@bot.message_handler(commands=["end"])
-def room_end_cmd(message):
-    if message.chat.type not in ("group", "supergroup"):
-        bot.send_message(message.chat.id, "Команда /end работает только в группе.")
+def _party_seen_activity(code, now=None):
+    """Пати жива, пока в ней что-то происходит. Пишем в базу не чаще раза в минуту."""
+    now = now or time.time()
+    if now - _party_seen.get(code, 0) < 60:
         return
-    if not _is_group_admin(message.chat.id, message.from_user.id):
-        bot.send_message(message.chat.id, "⛔ Только администратор может завершить пати.")
-        return
-    d, rooms = _rooms_get_data()
-    code, room = _room_find_by_chat(rooms, message.chat.id)
-    if not room:
-        bot.send_message(message.chat.id, "ℹ️ В этой группе нет активной пати.")
-        return
-    bot.send_message(message.chat.id, "⏳ Завершаю пати и очищаю участников...")
-    _room_close(code, reason="завершено вручную")
+    _party_seen[code] = now
+    _party_edit(code, lambda room: party.touch(room, now))
+
+
+_party_seen = {}
+
 
 @bot.message_handler(commands=["party"])
 def party_create_cmd(message):
-    if not _guard_user(message.from_user.id, chat_id=message.chat.id, action="party"):
+    uid = message.from_user.id
+    if not _guard_user(uid, chat_id=message.chat.id, action="party"):
         return
-    if message.chat.type != "private":
-        bot.send_message(message.chat.id, "Создание пати доступно только в личных сообщениях.")
+    if message.chat.type == "private":
+        _party_create(message.chat.id, message.from_user)
         return
-    d, rooms = _rooms_get_data()
-    chat_id = _room_pick_free_chat(rooms)
-    if not chat_id:
-        bot.send_message(message.chat.id, "❌ Нет свободных групп. Попробуйте через 5 минут.")
-        return
-    code = _room_generate_code(rooms)
-    creator = message.from_user
-    creator_name = creator.username or creator.first_name or f"user_{creator.id}"
-    now_ts = time.time()
-    room = {
-        "code": code,
-        "chat_id": chat_id,
-        "creator_id": creator.id,
-        "creator_name": creator_name,
-        "created_at": now_ts,
-        "last_activity_at": now_ts,
-        "ends_at": now_ts + ROOM_TTL_SECONDS,
-        "status": "voting",
-        "participants": [creator.id],
-    }
-    rooms["active"][code] = room
-    save_data(d)
-
-    try:
-        bot.set_chat_title(chat_id, creator_name[:64])
-    except Exception:
-        pass
-
-    invite_link = None
-    try:
-        invite = bot.create_chat_invite_link(chat_id)
-        invite_link = invite.invite_link if invite else None
-    except Exception:
-        invite_link = None
-
-    if invite_link:
-        d3, rooms3 = _rooms_get_data()
-        room3 = rooms3.get("active", {}).get(code, {})
-        if isinstance(room3, dict):
-            room3["invite_link"] = invite_link
-            rooms3["active"][code] = room3
-            save_data(d3)
-        bot.send_message(
-            message.chat.id,
-            f"✅ Пати создан!\nКод: {code}\nСсылка для входа: {invite_link}\n"
-            "В группе запускается голосование за игру."
-        )
+    code, room = party.find_by_chat(_party_read(), message.chat.id)
+    if room:
+        _party_post_card(code, room)
     else:
-        bot.send_message(
-            message.chat.id,
-            f"✅ Пати создан!\nКод: {code}\n"
-            "Не удалось создать ссылку — проверьте права бота в группе."
-        )
+        bot.send_message(message.chat.id, f"Пати создаются в личке с ботом: откройте @{INLINE_BOT_USERNAME} и отправьте /party")
 
-    with user_record(creator.id) as rec:
-        _ensure_profile_fields(rec)
-        rec["rooms_created"] = int(rec.get("rooms_created", 0) or 0) + 1
-    _check_achievements(creator.id)
 
-    try:
-        kb = types.InlineKeyboardMarkup()
-        kb.add(types.InlineKeyboardButton("🚪 Покинуть комнату", callback_data=f"room_leave_{code}"))
-        bot.send_message(chat_id, f"🏠 Пати создан для {creator_name}\nКод пати: {code}\nГолосование за игру стартует сейчас.", reply_markup=kb)
-    except Exception:
-        pass
-    _room_start_vote(chat_id, code)
+@bot.message_handler(func=lambda m: m.text == "🏠 Пати")
+def room_menu_btn(message):
+    if message.chat.type == "private":
+        _party_home(message.chat.id, message.from_user.id)
 
-@bot.message_handler(commands=["party_join"])
+
+@bot.message_handler(commands=["party_join", "room_join"])
 def room_join_cmd(message):
-    if not _guard_user(message.from_user.id, chat_id=message.chat.id, action="party_join"):
+    uid = message.from_user.id
+    if not _guard_user(uid, chat_id=message.chat.id, action="party_join"):
         return
     if message.chat.type != "private":
-        bot.send_message(message.chat.id, "Вход по коду доступен только в личных сообщениях.")
+        bot.send_message(message.chat.id, f"Войти в пати можно в личке с ботом: @{INLINE_BOT_USERNAME}")
         return
     parts = (message.text or "").split(maxsplit=1)
     if len(parts) < 2:
-        bot.send_message(message.chat.id, "Использование: /room_join <КОД>")
+        party_code_wait[uid] = time.time()
+        bot.send_message(message.chat.id, "🔑 Пришлите код пати: 5 символов, например A7K2Q.")
         return
-    code = parts[1].strip().upper()
-    d, rooms = _rooms_get_data()
-    room = rooms.get("active", {}).get(code)
-    if not isinstance(room, dict):
-        bot.send_message(message.chat.id, "❌ Пати с таким кодом не найден.")
-        return
-    if time.time() > float(room.get("ends_at") or 0):
-        bot.send_message(message.chat.id, "❌ Пати уже закрыто.")
-        return
-    chat_id = room.get("chat_id")
-    invite_link = room.get("invite_link")
-    if not invite_link:
-        try:
-            invite = bot.create_chat_invite_link(chat_id)
-            invite_link = invite.invite_link if invite else None
-        except Exception:
-            invite_link = None
-        if invite_link:
-            room["invite_link"] = invite_link
-            rooms["active"][code] = room
-            save_data(d)
-    if invite_link:
-        bot.send_message(message.chat.id, f"✅ Вход по коду {code}:\n{invite_link}")
-    else:
-        bot.send_message(message.chat.id, "❌ Не удалось создать ссылку. Проверьте права бота в группе.")
-    room_participants.setdefault(chat_id, set()).add(message.from_user.id)
-    if isinstance(room.get("participants", []), list) and message.from_user.id not in room.get("participants", []):
-        room["participants"].append(message.from_user.id)
-        room["last_activity_at"] = time.time()
-        rooms["active"][code] = room
-        save_data(d)
+    _party_join(message.chat.id, uid, parts[1])
 
 
-def _room_leave_user(code, user_id, notify_chat_id=None):
-    d, rooms = _rooms_get_data()
-    active = rooms.get("active", {}) if isinstance(rooms.get("active", {}), dict) else {}
-    room = active.get(code)
-    if not isinstance(room, dict):
-        return False, "Пати не найдено."
-    participants = room.get("participants", [])
-    if isinstance(participants, list) and user_id in participants:
-        participants.remove(user_id)
-    room_participants.get(room.get("chat_id"), set()).discard(user_id)
-    remove_room_game_player(code, user_id)
-    room["participants"] = participants
-    room["last_activity_at"] = time.time()
-    active[code] = room
-    rooms["active"] = active
-    save_data(d)
-    try:
-        bot.kick_chat_member(room.get("chat_id"), user_id)
-        bot.unban_chat_member(room.get("chat_id"), user_id)
-    except Exception:
-        pass
-    try:
-        bot.send_message(room.get("chat_id"), f"🚪 Игрок {user_id} покинул пати.")
-    except Exception:
-        pass
-    if notify_chat_id:
-        bot.send_message(notify_chat_id, f"✅ Вы покинули пати {code}.")
-    return True, "ok"
+@bot.message_handler(func=lambda m: m.chat.type == "private" and m.from_user.id in party_code_wait
+                     and bool(PARTY_CODE_RE.match((m.text or "").strip())))
+def party_code_input(message):
+    uid = message.from_user.id
+    if time.time() - party_code_wait.pop(uid, 0) > PARTY_CODE_WAIT_SECONDS:
+        return
+    _party_join(message.chat.id, uid, message.text)
 
 
 @bot.message_handler(commands=["party_leave", "room_leave"])
@@ -9214,60 +9723,183 @@ def room_leave_cmd(message):
     uid = message.from_user.id
     if not _guard_user(uid, chat_id=message.chat.id, action="party_leave", require_subscription=False):
         return
-    code = ""
+    parts = (message.text or "").split(maxsplit=1)
+    code = parts[1].strip().upper() if len(parts) > 1 else None
+    if code is None and message.chat.type != "private":
+        code, _ = party.find_by_chat(_party_read(), message.chat.id)
+    bot.send_message(message.chat.id, _party_leave(uid, code))
+
+
+@bot.message_handler(commands=["party_status", "room_status"])
+def room_status_cmd(message):
     if message.chat.type == "private":
-        parts = (message.text or "").split(maxsplit=1)
-        if len(parts) > 1:
-            code = parts[1].strip().upper()
-    d, rooms = _rooms_get_data()
-    if not code:
-        for active_code, room in (rooms.get("active", {}) or {}).items():
-            if isinstance(room, dict) and uid in (room.get("participants", []) or []):
-                code = active_code
-                break
-    if not code:
-        bot.send_message(message.chat.id, "Пати для выхода не найдено.")
+        _party_home(message.chat.id, message.from_user.id)
         return
-    ok, reason = _room_leave_user(code, uid, notify_chat_id=message.chat.id)
-    if not ok:
-        bot.send_message(message.chat.id, f"❌ {reason}")
+    code, room = party.find_by_chat(_party_read(), message.chat.id)
+    if room:
+        _party_post_card(code, room)
+    else:
+        bot.send_message(message.chat.id, "ℹ️ Сейчас в этой группе нет пати.")
 
 
-@bot.callback_query_handler(func=lambda c: c.data.startswith("room_leave_"))
-def room_leave_callback(call):
-    uid = call.from_user.id
-    if not _guard_user(uid, chat_id=call.message.chat.id if call.message else uid, call_id=call.id, action="party_leave", require_subscription=False):
+@bot.message_handler(commands=["end"])
+def room_end_cmd(message):
+    if message.chat.type not in ("group", "supergroup"):
+        bot.send_message(message.chat.id, "Команда /end работает только в группе пати.")
         return
-    code = call.data.split("_", 2)[2]
-    ok, reason = _room_leave_user(code, uid)
-    bot.answer_callback_query(call.id, "✅ Вы вышли из пати." if ok else f"❌ {reason}", show_alert=not ok)
+    uid = message.from_user.id
+    code, room = party.find_by_chat(_party_read(), message.chat.id)
+    if not room:
+        bot.send_message(message.chat.id, "ℹ️ В этой группе нет пати.")
+        return
+    if uid != room["host_id"] and not _is_bot_admin(uid) and not _is_group_admin(message.chat.id, uid):
+        bot.send_message(message.chat.id, "⛔ Закрыть пати может только хост.")
+        return
+    _room_close(code, reason="host")
 
-@bot.poll_answer_handler()
-def room_poll_answer_handler(poll_answer):
+
+@bot.message_handler(commands=["party_register"])
+def room_register_cmd(message):
+    if message.chat.type not in ("group", "supergroup"):
+        bot.send_message(message.chat.id, "Команду /party_register можно использовать только в группе.")
+        return
+    # Группа из пула принимает чужие пати: её владелец видел бы игроков и их сообщения
+    if not _is_bot_admin(message.from_user.id) or not _is_group_admin(message.chat.id, message.from_user.id):
+        bot.send_message(message.chat.id, "⛔ Добавить группу в пул пати может только администратор бота.")
+        return
+    chat_id = message.chat.id
+    _party_tx(lambda rooms: None if chat_id in rooms["pool"] else rooms["pool"].append(chat_id))
     try:
-        poll_id = poll_answer.poll_id
-        info = room_polls.get(poll_id)
-        if not info:
-            return
-        code = info.get("code")
-        option_ids = poll_answer.option_ids or []
-        if not option_ids:
-            return
-        d, rooms = _rooms_get_data()
-        room = rooms.get("active", {}).get(code)
-        if not isinstance(room, dict):
-            return
-        votes = room.get("votes", {})
-        if not isinstance(votes, dict):
-            votes = {}
-        votes[str(poll_answer.user.id)] = int(option_ids[0])
-        room["votes"] = votes
-        room["last_activity_at"] = time.time()
-        rooms["active"][code] = room
-        save_data(d)
-        room_participants.setdefault(room.get("chat_id"), set()).add(poll_answer.user.id)
+        bot.set_chat_title(chat_id, _party_read()["free_title"])
     except Exception:
         pass
+    bot.send_message(chat_id, "✅ Группа в пуле пати. Боту нужны права администратора: "
+                              "приглашать по ссылке, удалять сообщения, блокировать участников и менять название.")
+
+
+@bot.message_handler(commands=["room_unregister", "party_unregister"])
+def room_unregister_cmd(message):
+    if message.chat.type not in ("group", "supergroup"):
+        bot.send_message(message.chat.id, "Команду /party_unregister можно использовать только в группе.")
+        return
+    if not _is_bot_admin(message.from_user.id):
+        bot.send_message(message.chat.id, "⛔ Убрать группу из пула может только администратор бота.")
+        return
+    chat_id = message.chat.id
+    code, room = party.find_by_chat(_party_read(), chat_id)
+    if room:
+        _room_close(code, reason="admin")
+
+    def drop(rooms):
+        was = chat_id in rooms["pool"]
+        rooms["pool"] = [cid for cid in rooms["pool"] if cid != chat_id]
+        return was
+    if _party_tx(drop):
+        bot.send_message(chat_id, "✅ Группа убрана из пула пати.")
+    else:
+        bot.send_message(chat_id, "ℹ️ Этой группы нет в пуле.")
+
+
+@bot.message_handler(content_types=["new_chat_members"])
+def party_members_joined(message):
+    rooms = _party_read()
+    chat_id = message.chat.id
+    if chat_id not in rooms["pool"]:
+        return
+    code, room = party.find_by_chat(rooms, chat_id)
+    joined = False
+    for user in message.new_chat_members or []:
+        if user.is_bot:
+            continue
+        if room is None:
+            # пати нет — свободная группа никого не ждёт: старой ссылкой сюда не попасть
+            _party_kick(chat_id, user.id)
+            continue
+        room, fresh = _party_edit(code, lambda r: party.add_member(r, user.id, _party_name(user), time.time()))
+        joined = joined or bool(fresh)
+    if room is not None and joined:
+        _party_post_card(code, room)
+
+
+@bot.message_handler(content_types=["left_chat_member"])
+def party_member_left(message):
+    user = message.left_chat_member
+    if not user or user.is_bot:
+        return
+    code, room = party.find_by_chat(_party_read(), message.chat.id)
+    if room is None:
+        return
+    room, was = _party_edit(code, lambda r: party.remove_member(r, user.id, time.time()))
+    if room is not None and was:
+        _party_after_leave(code, room, user.id)
+
+
+@bot.callback_query_handler(func=lambda c: c.data.startswith("pt_"))
+def party_callback(call):
+    uid = call.from_user.id
+    chat_id = call.message.chat.id if call.message else uid
+    if not _guard_user(uid, chat_id=chat_id, call_id=call.id, action="party", require_subscription=False):
+        return
+    if call.data == "pt_create":
+        bot.answer_callback_query(call.id)
+        _party_create(chat_id, call.from_user)
+        return
+    if call.data == "pt_code":
+        party_code_wait[uid] = time.time()
+        bot.answer_callback_query(call.id)
+        bot.send_message(chat_id, "🔑 Пришлите код пати: 5 символов, например A7K2Q.")
+        return
+    action, _, rest = call.data[3:].partition("_")
+    code, _, arg = rest.partition("_")
+    room = _party_read()["active"].get(code)
+    if room is None:
+        bot.answer_callback_query(call.id, "Эта пати уже закрыта.", show_alert=True)
+        return
+    is_host = uid == room["host_id"] or _is_bot_admin(uid)
+    if action == "leave":
+        bot.answer_callback_query(call.id, _party_leave(uid, code), show_alert=True)
+        return
+    if action == "close":
+        if not is_host:
+            bot.answer_callback_query(call.id, "Закрыть пати может только хост.", show_alert=True)
+            return
+        bot.answer_callback_query(call.id, "Закрываю пати…")
+        _room_close(code, reason="host")
+        return
+    if chat_id != room["chat_id"]:
+        bot.answer_callback_query(call.id)
+        return
+    now = time.time()
+    if not party.is_member(room, uid):
+        # жмёт кнопки в группе пати — значит, он в ней: впускаем, даже если вход прошёл мимо бота
+        room, _ = _party_edit(code, lambda r: party.add_member(r, uid, _party_name(call.from_user), now))
+    if action == "v":
+        key = PARTY_GAMES[int(arg)] if arg.isdigit() and int(arg) < len(PARTY_GAMES) else None
+        room, ok = _party_edit(code, lambda r: party.vote(r, uid, key, PARTY_GAMES, now))
+        bot.answer_callback_query(call.id, "Голос принят" if ok else "Голосование уже закончилось")
+        if ok:
+            _party_refresh_card(code, room)
+    elif action == "go":
+        if not is_host:
+            bot.answer_callback_query(call.id, "Начать раньше может только хост.", show_alert=True)
+            return
+        bot.answer_callback_query(call.id)
+        _party_finish_vote(code, force=True)
+    elif action == "new":
+        if room["phase"] != party.PLAYING:
+            bot.answer_callback_query(call.id, "Голосование уже идёт")
+            return
+        bot.answer_callback_query(call.id, "Голосуем за следующую игру")
+        _party_start_vote(code)
+    else:
+        bot.answer_callback_query(call.id)
+
+
+@bot.callback_query_handler(func=lambda c: c.data.startswith(("room_leave_", "room_continue_", "room_game_end_")))
+def party_legacy_buttons(call):
+    """Кнопки из сообщений старой версии пати."""
+    bot.answer_callback_query(call.id, "Эта кнопка устарела. Актуальная карточка пати: /party_status", show_alert=True)
+
 
 @bot.message_handler(commands=["reaction"])
 def reaction_cmd(message):
@@ -9296,14 +9928,6 @@ def reaction_hit_callback(call):
         _reaction_edit(state, text)
         _record_game_play(call.from_user.id, "reaction", display_name=call.from_user.first_name or call.from_user.username or str(call.from_user.id), session_id=f"reaction_{gid}")
         reaction_games.pop(gid, None)
-        try:
-            if call.message and call.message.chat and call.message.chat.type in ("group", "supergroup"):
-                d, rooms = _rooms_get_data()
-                code, room = _room_find_by_chat(rooms, call.message.chat.id)
-                if room and room.get("game") == "reaction":
-                    _room_post_game_prompt(call.message.chat.id, code)
-        except Exception:
-            pass
         bot.answer_callback_query(call.id, "Готово!")
     except Exception:
         try:
@@ -9349,62 +9973,6 @@ def reaction_begin_callback(call):
 
         Thread(target=trigger, daemon=True).start()
         bot.answer_callback_query(call.id)
-    except Exception:
-        try:
-            bot.answer_callback_query(call.id, "Ошибка.")
-        except Exception:
-            pass
-
-@bot.callback_query_handler(func=lambda c: c.data.startswith("room_continue_"))
-def room_continue_callback(call):
-    try:
-        parts = call.data.split("_")
-        if len(parts) < 4:
-            return
-        action = parts[2]
-        code = parts[3]
-        d, rooms = _rooms_get_data()
-        room = rooms.get("active", {}).get(code)
-        if not isinstance(room, dict):
-            bot.answer_callback_query(call.id, "Пати не найден.")
-            return
-        uid = call.from_user.id
-        in_room = call.message is not None and call.message.chat.id == room.get("chat_id")
-        member = uid in (room.get("participants") or []) or _is_bot_admin(uid)
-        if not in_room or not member:
-            bot.answer_callback_query(call.id, "Решают участники этого пати.", show_alert=True)
-            return
-        if action == "yes":
-            room["game"] = None
-            room["status"] = "voting"
-            room["votes"] = {}
-            room["poll_id"] = None
-            rooms["active"][code] = room
-            save_data(d)
-            _room_start_vote(room["chat_id"], code)
-            bot.answer_callback_query(call.id, "Новое голосование запущено.")
-            return
-        if action == "no":
-            _room_close(code, reason="завершено игроками")
-            bot.answer_callback_query(call.id, "Пати закрыто.")
-            return
-    except Exception:
-        try:
-            bot.answer_callback_query(call.id, "Ошибка.")
-        except Exception:
-            pass
-
-@bot.callback_query_handler(func=lambda c: c.data.startswith("room_game_end_"))
-def room_game_end_callback(call):
-    try:
-        code = call.data.split("_", 3)[3]
-        d, rooms = _rooms_get_data()
-        room = rooms.get("active", {}).get(code)
-        if not isinstance(room, dict):
-            bot.answer_callback_query(call.id, "Пати не найден.")
-            return
-        _room_post_game_prompt(room["chat_id"], code)
-        bot.answer_callback_query(call.id, "Ок, что дальше?")
     except Exception:
         try:
             bot.answer_callback_query(call.id, "Ошибка.")
@@ -9490,12 +10058,7 @@ def _bj_settle(user, gid, table):
 
 @bot.message_handler(commands=["blackjack"])
 def blackjack_cmd(message):
-    msg = _bj_send_table(message.chat.id)
-    try:
-        if message.chat.type in ("group", "supergroup"):
-            _room_track_message_id(message.chat.id, getattr(msg, "message_id", None))
-    except Exception:
-        pass
+    _bj_send_table(message.chat.id)
 
 
 @bot.message_handler(func=lambda m: m.text == "🃏 Блэкджек")
@@ -9563,14 +10126,6 @@ def blackjack_callback(call):
 
         _bj_settle(user, gid, table)
         safe_edit_message(call, _bj_table_text(table), reply_markup=_bj_table_kb(gid, table))
-        if table.get("settled") and call.message and call.message.chat.type in ("group", "supergroup"):
-            try:
-                d, rooms = _rooms_get_data()
-                code, room = _room_find_by_chat(rooms, call.message.chat.id)
-                if room and room.get("game") == "blackjack":
-                    _room_post_game_prompt(call.message.chat.id, code)
-            except Exception:
-                pass
     except Exception as e:
         log_exception("blackjack", e, user_id=user.id)
         try:
@@ -14750,11 +15305,10 @@ def admin_wait_input(message):
         if not code:
             bot.send_message(uid, "Код пуст.")
             return
-        ok = _room_close(code, reason="закрыто админом")
-        if ok:
-            bot.send_message(uid, f"✅ Пати {code} закрыто.")
+        if _room_close(code, reason="admin"):
+            bot.send_message(uid, f"✅ Пати {code} закрыта.")
         else:
-            bot.send_message(uid, f"❌ Пати {code} не найдено.")
+            bot.send_message(uid, f"❌ Пати {code} не найдена.")
         return
     if action == "ban_user":
         parts = (message.text or "").split(maxsplit=1)
@@ -15074,33 +15628,13 @@ def room_track_messages(message):
     except Exception as e:
         log_exception("maybe_drop_pumpkin", e)
     try:
-        if message.chat.id not in _room_chat_ids():
-            return
-        d, rooms = _rooms_get_data()
-        code, room = _room_find_by_chat(rooms, message.chat.id)
-        if not room:
-            return
-        chat_id = message.chat.id
-        msg_list = room_messages.setdefault(chat_id, [])
-        msg_list.append(message.message_id)
-        if ROOM_MESSAGE_BUFFER and len(msg_list) > ROOM_MESSAGE_BUFFER:
-            room_messages[chat_id] = msg_list[-ROOM_MESSAGE_BUFFER:]
-        room_participants.setdefault(chat_id, set()).add(message.from_user.id)
-        participants = room.get("participants", [])
-        joined = isinstance(participants, list) and message.from_user.id not in participants
-        if joined:
-            participants.append(message.from_user.id)
-            room["participants"] = participants
-        # Таймер простоя считает минуты: писать всю базу на каждое сообщение
-        # в чате незачем, достаточно раза в минуту или при новом участнике.
-        now_ts = time.time()
-        if not joined and now_ts - float(room.get("last_activity_at") or 0) < 60:
-            return
-        room["last_activity_at"] = now_ts
-        rooms["active"][code] = room
-        save_data(d)
-    except Exception:
-        pass
+        if message.chat.id in _room_chat_ids():
+            code, _ = party.find_by_chat(_party_read(), message.chat.id)
+            if code:
+                _party_seen_activity(code)
+    except Exception as e:
+        log_exception("party_activity", e)
+
 
 def _webapp_title(uid):
     return localized_text(uid, "🎮 Играть (Mini App)", "🎮 Play (Mini App)", "🎮 Грати (Mini App)")
@@ -15265,7 +15799,19 @@ def _webapp_profile(user_id, tg_user=None):
                 "active": anniversary_active(),
                 "gift_available": anniversary_active() and not _birthday_gift_claimed(rec),
             },
+            "newyear": _webapp_newyear_state(rec),
         },
+        "boost": {"count": _boost_paid(rec), "max": BOOST_MAX, "bonus": BOOST_BONUS, "url": _boost_url()},
+    }
+
+
+def _webapp_newyear_state(rec):
+    bucket = _ny_bucket(rec)
+    day = ev.advent_day()
+    start, _ = ev.event_window(ev.NEWYEAR)
+    return {
+        "active": newyear_active(), "shop_open": newyear_shop_open(), "trees": bucket["trees"],
+        "day": day, "opened_today": bool(day) and str(day) in bucket["opened"], "starts": start.strftime("%d.%m"),
     }
 
 
@@ -15279,6 +15825,9 @@ WEBAPP_RECORD_GAMES = {
     "flappy": (True, 100_000, "очков"),
     "reaction": (False, 100, "мс"),
     "tower": (True, 1000, "этажей"),      # виджет «Башня» в чате
+    "rings": (True, 100_000, "колец"),
+    "blocks": (True, 10_000_000, "очков"),
+    "moto": (True, 10_000_000, "очков"),
 }
 
 
@@ -15473,6 +16022,8 @@ def _webapp_shop(uid, tg_user, payload):
                     inv.append(item_id)
                     _apply_cosmetic(rec, item_id, item)
                     note = f"Куплено: {item['name']}"
+                elif item_id in NEWYEAR_SHOP_ITEMS:
+                    note = None                       # покупает _ny_buy: у неё свой квест
                 else:
                     raise ValueError("not for sale")
             else:
@@ -15480,6 +16031,8 @@ def _webapp_shop(uid, tg_user, payload):
                     raise ValueError("not owned")
                 _apply_cosmetic(rec, item_id, item)
                 note = f"Надето: {item['name']}"
+    if op == "buy" and item_id in NEWYEAR_SHOP_ITEMS:
+        note = _ny_buy(uid, item_id)
     rec = load_user_record(uid)
     inv = set(rec.get("inventory", []))
     worn = {rec.get(f"{kind}_item_id") for kind in ("avatar", "frame", "theme", "victory")}
@@ -15491,8 +16044,10 @@ def _webapp_shop(uid, tg_user, payload):
     items = [row(i, it, "coins") for i, it in SHOP_ITEMS.items()]
     if halloween_active():
         items += [row(i, it, "pumpkins") for i, it in EVENT_SHOP_ITEMS.items()]
+    if newyear_shop_open():
+        items += [row(i, it, "trees") for i, it in NEWYEAR_SHOP_ITEMS.items()]
     items += [row(i, it, "special") for i, it in _owned_special_items(rec)
-              if not (halloween_active() and i in EVENT_SHOP_ITEMS)]
+              if not (halloween_active() and i in EVENT_SHOP_ITEMS) and not (newyear_shop_open() and i in NEWYEAR_SHOP_ITEMS)]
     return {"items": items, "note": note, "profile": _webapp_profile(uid, tg_user)}
 
 
@@ -15957,6 +16512,74 @@ def _webapp_subscription(user_id):
     return {"required": True, "channel": REQUIRED_CHANNEL, "channel_url": _channel_url()}
 
 
+# ------------------------- онлайн-партии в Mini App -------------------------
+# Подбор, ходы и сроки — в core/online.py; здесь только запись итога в статистику.
+ONLINE_MIN_MOVES = 4     # монеты за победу — за настоящую партию, а не за сдачу на первом ходу
+
+
+def _online_finished(match):
+    winner = match["result"]["winner"]
+    session = f"online_{match['id']}"
+    for uid in match["players"]:
+        rival = match["names"][online_core.Hub._other(match, uid)]
+        result = "draws" if winner is None else "wins" if winner == uid else "losses"
+        try:
+            _record_game_play_once(uid, match["game"], session, display_name=match["names"][uid])
+            _record_game_result_once(uid, match["game"], result, session, extra={"opponent": rival, "mode": "online"},
+                                     reward=match["moves"] >= ONLINE_MIN_MOVES)
+            _update_matching_quests(uid, "play_online")
+        except Exception as e:
+            log_exception("online_finished", e, user_id=uid)
+
+
+online_hub = online_core.Hub(on_finish=_online_finished)
+
+
+def _webapp_online(uid, tg_user, payload):
+    name = load_user_record(uid).get("display_name") or (tg_user or {}).get("first_name") or f"id{uid}"
+    return online_hub.handle(uid, name, payload)
+
+
+def _webapp_newyear(uid, tg_user, payload):
+    """Календарь в Mini App: view — 25 ячеек, open — открыть сегодняшнюю, exchange — ёлочки на монеты."""
+    op = payload.get("op")
+    opened_now, coins = None, None
+    if op == "open":
+        day, reward, again = _ny_open_cell(uid)
+        if not day:
+            raise ValueError("calendar closed")
+        opened_now = {"day": day, "text": _reward_text(reward), "reward": reward, "again": again}
+    elif op == "exchange":
+        coins = _ny_exchange(uid, int(payload.get("packs") or 0))
+    rec = load_user_record(uid)
+    bucket = _ny_bucket(rec)
+    today = ev.advent_day()
+    finished = ev.is_event_finished(ev.NEWYEAR)
+    cells = []
+    for day in range(1, ev.ADVENT_DAYS + 1):
+        got = bucket["opened"].get(str(day))
+        state = ("opened" if got else "today" if day == today
+                 else "missed" if (today and day < today) or (not today and finished) else "locked")
+        cells.append({"day": day, "state": state, "date": date.fromordinal(ev.advent_date(day)).strftime("%d.%m"),
+                      "reward": _reward_text(got) if got else None, "kind": next(iter(got), None) if got else None})
+    _, end = ev.event_window(ev.NEWYEAR)
+    _, shop_end = ev.event_window(ev.NEWYEAR_SHOP)
+    return {
+        "cells": cells, "opened": opened_now, "coins": coins, "trees": bucket["trees"], "count": len(bucket["opened"]),
+        "active": newyear_active(), "shop_open": newyear_shop_open(), "ends": end.strftime("%d.%m"),
+        "shop_ends": shop_end.strftime("%d.%m"), "final": _reward_text(ev.ADVENT_FINAL),
+        "title": ev.ADVENT_TITLE, "title_cells": ev.ADVENT_TITLE_CELLS,
+        "rate": [ev.TREES_PER_COINS, ev.COINS_PER_PACK], "cap": ev.trees_daily_game_cap(),
+        "profile": _webapp_profile(uid, tg_user),
+    }
+
+
+def _webapp_boost(uid, tg_user, payload):
+    votes, delta = _boost_check(uid) if payload.get("op") == "check" else (None, 0)
+    return {"votes": votes, "delta": delta, "note": _boost_check_note(votes, delta) if payload.get("op") == "check" else None,
+            "profile": _webapp_profile(uid, tg_user)}
+
+
 def _webapp_subscribed_only(handler):
     """Без подписки — ни игр с наградами, ни покупок: сервер отвечает «subscribe»."""
     @functools.wraps(handler)
@@ -15975,6 +16598,9 @@ webapp_server = create_webapp(
     allow_unsigned=WEBAPP_ALLOW_UNSIGNED,
     actions={name: _webapp_subscribed_only(handler) for name, handler in {
         "luck": _webapp_luck,
+        "online": _webapp_online,
+        "newyear": _webapp_newyear,
+        "boost": _webapp_boost,
         "records": _webapp_records,
         "shop": _webapp_shop,
         "season": _webapp_season,
@@ -16128,7 +16754,9 @@ def show_main_menu(chat_id, uid):
         types.KeyboardButton(t(uid, "quests")),
         types.KeyboardButton(t(uid, "invite"))
     )
-    if halloween_active():
+    if newyear_shop_open():
+        kb.add(types.KeyboardButton(t(uid, "event_ny")))
+    elif halloween_active():
         kb.add(types.KeyboardButton(t(uid, "event")))
     
     kb.add(types.KeyboardButton(t(uid, "create_room")), types.KeyboardButton(t(uid, "donate")))
@@ -16151,6 +16779,7 @@ def _hub_text(uid):
     frame = {
         "gold": ("✨", "✨"), "neon": ("⚡", "⚡"), "news": ("📰", "📰"),
         "web": ("🕸", "🕷"), "anniversary": ("🎂", "🎉"), "moon": ("🌕", "🦇"),
+        "snow": ("❄️", "❄️"), "garland": ("🎄", "✨"),
     }.get(user.get("frame_style"), ("", ""))
     head = f"{user.get('avatar_emoji', '🙂')} <b>{name}</b>"
     if frame[0]:
@@ -16159,6 +16788,14 @@ def _hub_text(uid):
     if anniversary_active():
         lines += [localized_text(uid, "🎂 <b>MiniGames — нам 1 год!</b>", "🎂 <b>MiniGames turns 1!</b>",
                                  "🎂 <b>MiniGames — нам 1 рік!</b>"), ""]
+    elif newyear_active():
+        day = ev.advent_day()
+        ny = _ny_bucket(user)
+        note = (localized_text(uid, "ячейка {0} ждёт!", "door {0} is waiting!", "комірка {0} чекає!").format(day)
+                if str(day) not in ny["opened"] else localized_text(uid, "сегодня открыто ✅", "opened today ✅",
+                                                                    "сьогодні відкрито ✅"))
+        lines += [localized_text(uid, "🎄 <b>Адвент-календарь</b>", "🎄 <b>Advent calendar</b>",
+                                 "🎄 <b>Адвент-календар</b>") + f": {note}", ""]
     elif halloween_active():
         lines += [localized_text(uid, "🎃 <b>Идёт «Ночь тыкв»</b>", "🎃 <b>Pumpkin Night is on</b>",
                                  "🎃 <b>Триває «Ніч гарбузів»</b>"), ""]
@@ -16176,6 +16813,8 @@ def _hub_text(uid):
     if halloween_active():
         bucket = (user.get("events") or {}).get(ev.HALLOWEEN) or {}
         lines.append(f"🎃 {int(bucket.get('pumpkins', 0) or 0)}")
+    if newyear_shop_open():
+        lines.append(f"🎄 {_ny_bucket(user)['trees']}")
     done, total = _quest_completion_summary(uid)
     lines.append(localized_text(uid, "🎯 Квесты", "🎯 Quests", "🎯 Квести") + f": {done}/{total}")
     last = str(user.get("last_game") or "")
@@ -16197,7 +16836,12 @@ def _hub_kb(uid, chat_id=None):
         kb.add(types.InlineKeyboardButton(
             localized_text(uid, "🎁 Подарок на день рождения", "🎁 Birthday gift", "🎁 Подарунок на день народження"),
             callback_data="hub_gift"))
-    if halloween_active():
+    if newyear_active():
+        opened = str(ev.advent_day()) in _ny_bucket(load_user_record(uid))["opened"]
+        kb.add(types.InlineKeyboardButton(
+            localized_text(uid, "🎄 Адвент-календарь", "🎄 Advent calendar", "🎄 Адвент-календар")
+            + ("" if opened else " · 🎁"), callback_data="hub_event"))
+    elif halloween_active():
         kb.add(types.InlineKeyboardButton(t(uid, "event"), callback_data="hub_event"))
     row = []
     if anniversary_started():
@@ -16243,7 +16887,7 @@ def hub_callbacks(call):
             safe_edit_message(call, _hub_text(uid), reply_markup=_hub_kb(uid, chat_id), parse_mode="HTML")
         elif data == "hub_event":
             bot.answer_callback_query(call.id)
-            show_halloween(chat_id, uid)
+            _event_screen(chat_id, uid)
         elif data == "hub_year":
             bot.answer_callback_query(call.id, "🗓 Рисуем вашу карточку…")
             send_year_card(chat_id, uid)
@@ -16291,7 +16935,7 @@ def set_language_callback(call):
 
 @bot.message_handler(func=lambda m: any(text_matches_key(m.text, key) for key in (
     "games", "profile", "ai", "shop", "achievements",
-    "leaderboard", "support", "settings", "create_room", "quests", "invite", "event", "donate"
+    "leaderboard", "support", "settings", "create_room", "quests", "invite", "event", "event_ny", "donate"
 )))
 def handle_menu_buttons(message):
     uid = message.from_user.id
@@ -16323,9 +16967,8 @@ def handle_menu_buttons(message):
     elif text_matches_key(text, "invite"):
         show_referral(message.chat.id, uid)
 
-    elif text_matches_key(text, "event"):
-        if halloween_active() or ev.is_event_finished(ev.HALLOWEEN):
-            show_halloween(message.chat.id, uid)
+    elif text_matches_key(text, "event") or text_matches_key(text, "event_ny"):
+        _event_screen(message.chat.id, uid)
     
     elif text_matches_key(text, "support"):
         show_support_menu(message, uid)
@@ -16528,6 +17171,9 @@ TON_ADDRESS = "UQDaDGgagot2mXLy1gF07Zb07ruuDB8TBVvfjEY8wWeASLvs"
 
 def show_donate(chat_id, uid):
     kb = types.InlineKeyboardMarkup(row_width=1)
+    kb.add(types.InlineKeyboardButton(localized_text(uid, f"🚀 Буст канала: до +{BOOST_MAX * BOOST_BONUS} 🪙",
+                                                     f"🚀 Boost the channel: up to +{BOOST_MAX * BOOST_BONUS} 🪙",
+                                                     f"🚀 Буст каналу: до +{BOOST_MAX * BOOST_BONUS} 🪙"), callback_data="boost_open"))
     kb.add(types.InlineKeyboardButton("☕ Ko-fi", url=KOFI_URL),
            types.InlineKeyboardButton(localized_text(uid, "📋 Скопировать TON-адрес", "📋 Copy TON address",
                                                      "📋 Скопіювати TON-адресу"),
@@ -16585,6 +17231,7 @@ def quests_cmd(message):
         "weekly": "📅 Недельные квесты",
         "seasonal": "💎 Сезонные квесты",
         ev.HALLOWEEN: "🎃 Хеллоуин-квесты (до конца ивента)",
+        ev.NEWYEAR: "🎄 Новогодние квесты (до 1 января)",
     }
     text = f"{t(uid, 'quests')}:\n\n"
     claimable = []
@@ -16659,15 +17306,7 @@ def back_to_main_menu(call):
         pass
 
 def create_room_handler(message, uid):
-    bot.send_message(
-        message.chat.id,
-        localized_text(
-            uid,
-            "🏠 Комнаты\n\nСоздание и подключение:\n• /party\n• /party_join <КОД>\n• /party_status",
-            "🏠 Rooms\n\nCreate and join with:\n• /party\n• /party_join <CODE>\n• /party_status",
-            "🏠 Кімнати\n\nСтворення та підключення:\n• /party\n• /party_join <КОД>\n• /party_status",
-        )
-    )
+    _party_home(message.chat.id, uid)
 
 
 _shutdown_event = threading.Event()

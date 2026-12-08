@@ -140,5 +140,63 @@
       "target": 2,
       "type": "play_room_game"
     }
+  ],
+  "newyear": [
+    {
+      "id": "ny_advent_5",
+      "title": "Чудеса по расписанию",
+      "description": "Откройте 5 ячеек адвент-календаря",
+      "reward": {"trees": 50},
+      "target": 5,
+      "type": "advent_open"
+    },
+    {
+      "id": "ny_advent_15",
+      "title": "Верный календарю",
+      "description": "Откройте 15 ячеек адвент-календаря",
+      "reward": {"trees": 120, "coins": 300},
+      "target": 15,
+      "type": "advent_open"
+    },
+    {
+      "id": "ny_play_25",
+      "title": "Предпраздничная суета",
+      "description": "Сыграйте 25 партий в боте",
+      "reward": {"trees": 40},
+      "target": 25,
+      "type": "count_games"
+    },
+    {
+      "id": "ny_win_10",
+      "title": "Подарок самому себе",
+      "description": "Одержите 10 побед",
+      "reward": {"trees": 50},
+      "target": 10,
+      "type": "count_wins"
+    },
+    {
+      "id": "ny_online_3",
+      "title": "Праздник вместе",
+      "description": "Сыграйте 3 онлайн-партии в Mini App",
+      "reward": {"trees": 40},
+      "target": 3,
+      "type": "play_online"
+    },
+    {
+      "id": "ny_party",
+      "title": "Новогодняя вечеринка",
+      "description": "Сыграйте 2 игры в пати с друзьями",
+      "reward": {"trees": 30},
+      "target": 2,
+      "type": "play_room_game"
+    },
+    {
+      "id": "ny_shop",
+      "title": "Обновка к празднику",
+      "description": "Купите предмет в новогодней лавке",
+      "reward": {"trees": 25},
+      "target": 1,
+      "type": "ny_buy"
+    }
   ]
 }

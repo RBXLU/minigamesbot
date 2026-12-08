@@ -11,12 +11,18 @@ from datetime import date
 HALLOWEEN = "halloween"
 ANNIVERSARY = "anniversary"
 SEASON = "season"
+NEWYEAR = "newyear"
+NEWYEAR_SHOP = "newyear_shop"
 
 _DEFAULT_WINDOWS = {
     # Последний день включительно.
     HALLOWEEN: ("2026-10-25", "2026-11-02"),
     ANNIVERSARY: ("2026-11-13", "2026-11-19"),
     SEASON: ("2026-11-13", "2027-01-31"),
+    # Адвент-календарь: 25 ячеек, последняя — 1 января
+    NEWYEAR: ("2026-12-08", "2027-01-01"),
+    # Лавка и обмен ёлочек работают ещё неделю: успеть потратить накопленное
+    NEWYEAR_SHOP: ("2026-12-08", "2027-01-07"),
 }
 
 # Общая цель ивента: порог тыкв и награда каждому, кто внёс хоть одну.
@@ -240,3 +246,112 @@ def claimable_levels(bucket):
 
 # Подарок на день рождения бота.
 BIRTHDAY_GIFT = {"coins": 300, "item": "frame_anniversary"}
+
+
+# ---------------------------------------------------------------------------
+# Новый год: адвент-календарь и ёлочки 🎄
+# Ёлочки — валюта ивента: падают из календаря, за победы и квесты, тратятся
+# в новогодней лавке или меняются на монеты. Ячейка открывается только в свой
+# день: пропущенная остаётся закрытой, поэтому в календарь хочется заходить.
+# ---------------------------------------------------------------------------
+ADVENT_DAYS = 25
+ADVENT_TITLE = "🎄 Хранитель календаря 2027"
+ADVENT_TITLE_CELLS = 20            # столько ячеек из 25 — и титул ваш
+TREES_PER_COINS = 10               # обмен пачками: 10 🎄 → 40 🪙
+COINS_PER_PACK = 40
+# Что лежит в ячейках: (вес, вид, от, до). Предмет — редкий: только из календаря
+ADVENT_LOOT = (
+    (30, "coins", 100, 300),
+    (24, "xp", 100, 200),
+    (30, "trees", 30, 80),
+    (5, "coins", 500, 500),
+    (6, "trees", 150, 150),
+    (5, "item", 0, 0),
+)
+ADVENT_ITEMS = ("avatar_gift", "avatar_star")
+ADVENT_FINAL = {"coins": 1000, "trees": 200, "item": "frame_garland"}     # 25-я ячейка, 1 января
+
+
+def trees_per_win():
+    return _env_int("TREES_PER_WIN", 1)
+
+
+def trees_daily_game_cap():
+    return _env_int("TREES_DAILY_GAME_CAP", 15)
+
+
+def advent_day(today=None):
+    """Номер сегодняшней ячейки 1..25; 0 — календарь закрыт."""
+    if not is_event_active(NEWYEAR, today):
+        return 0
+    start, _ = event_window(NEWYEAR)
+    day = ((today or date.today()) - start).days + 1
+    if NEWYEAR in _forced() and not 1 <= day <= ADVENT_DAYS:
+        day = 1 + (today or date.today()).toordinal() % ADVENT_DAYS     # проверка вне дат
+    return day if 1 <= day <= ADVENT_DAYS else 0
+
+
+def advent_date(day):
+    return event_window(NEWYEAR)[0].toordinal() + day - 1
+
+
+def roll_advent(day, owned=(), rng=random):
+    """Награда ячейки: {"coins"|"xp"|"trees": n} или {"item": id}. Последняя ячейка — большой подарок."""
+    if day == ADVENT_DAYS:
+        return dict(ADVENT_FINAL)
+    loot = [row for row in ADVENT_LOOT if row[1] != "item" or set(ADVENT_ITEMS) - set(owned)]
+    weight, kind, low, high = rng.choices(loot, weights=[row[0] for row in loot])[0]
+    if kind == "item":
+        return {"item": rng.choice(sorted(set(ADVENT_ITEMS) - set(owned)))}
+    step = 10 if high - low >= 50 else 1
+    return {kind: rng.randrange(low, high + 1, step)}
+
+
+def new_newyear_bucket():
+    return {
+        "trees": 0,          # на руках
+        "earned": 0,         # всего добыто
+        "opened": {},        # номер ячейки -> что выпало
+        "day": "",
+        "day_games": 0,      # ёлочки за партии сегодня (для потолка)
+    }
+
+
+def newyear_bucket_fill(bucket):
+    for key, value in new_newyear_bucket().items():
+        bucket.setdefault(key, value)
+    if not isinstance(bucket.get("opened"), dict):
+        bucket["opened"] = {}
+    return bucket
+
+
+def credit_trees(bucket, amount, source, today=None):
+    """Начисляет ёлочки; за партии — не больше дневного потолка. Возвращает, сколько начислено."""
+    newyear_bucket_fill(bucket)
+    amount = max(0, int(amount))
+    day = (today or date.today()).isoformat()
+    if bucket["day"] != day:
+        bucket["day"], bucket["day_games"] = day, 0
+    if source == "game":
+        amount = min(amount, max(0, trees_daily_game_cap() - int(bucket["day_games"])))
+        bucket["day_games"] = int(bucket["day_games"]) + amount
+    bucket["trees"] = int(bucket["trees"]) + amount
+    bucket["earned"] = int(bucket["earned"]) + amount
+    return amount
+
+
+def spend_trees(bucket, price):
+    newyear_bucket_fill(bucket)
+    if int(bucket["trees"]) < int(price):
+        return False
+    bucket["trees"] = int(bucket["trees"]) - int(price)
+    return True
+
+
+def exchange_trees(bucket, packs):
+    """Меняет packs пачек ёлочек на монеты; возвращает монеты или 0, если ёлочек не хватает."""
+    packs = int(packs)
+    if packs <= 0 or not spend_trees(bucket, packs * TREES_PER_COINS):
+        return 0
+    return packs * COINS_PER_PACK
+
