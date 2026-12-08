@@ -344,7 +344,7 @@ GAME_TITLES_LANG = {
         "room_combo": "Комбо-битва (чат)",
         "room_mafia": "Мафія (чат)",
         "tower": "Вежа",
-        "rings": "Забіг за кільцями: порт Соніка", "blocks": "QBlocks", "checkers": "Шашки", "moto": "Мототрип",
+        "rings": "Порт Соніка", "blocks": "QBlocks", "checkers": "Шашки", "moto": "Мототрип",
         "plinko": "Плінко", "synth": "Синтез", "rocket": "Ракетка", "roulette": "Російська рулетка",
     },
     "ru": {
@@ -366,7 +366,7 @@ GAME_TITLES_LANG = {
         "room_combo": "Комбо-битва (чат)",
         "room_mafia": "Мафия (чат)",
         "tower": "Башня",
-        "rings": "Забег за кольцами: порт Соника", "blocks": "QBlocks", "checkers": "Шашки", "moto": "Мототрип",
+        "rings": "Порт Соника", "blocks": "QBlocks", "checkers": "Шашки", "moto": "Мототрип",
         "plinko": "Плинко", "synth": "Синтез", "rocket": "Ракетка", "roulette": "Русская рулетка",
     },
     "en": {
@@ -388,7 +388,7 @@ GAME_TITLES_LANG = {
         "room_combo": "Combo Battle (chat)",
         "room_mafia": "Mafia (chat)",
         "tower": "Tower",
-        "rings": "Ring Run: a Sonic port", "blocks": "QBlocks", "checkers": "Checkers", "moto": "Moto Trip",
+        "rings": "Sonic Port", "blocks": "QBlocks", "checkers": "Checkers", "moto": "Moto Trip",
         "plinko": "Plinko", "synth": "Synthesis", "rocket": "Rocket", "roulette": "Russian Roulette",
     }
 }
@@ -534,7 +534,8 @@ WHATS_NEW_RELEASES = {
             "🚀 Забустьте наш канал голосами Telegram Premium: 1000 монет за каждый голос, до 4000. /boost",
             "🌐 Онлайн в Mini App: крестики-нолики, шашки и камень-ножницы-бумага с живыми людьми — "
             "случайный соперник или друг по ссылке.",
-            "🎮 Новые игры в Mini App: Мототрип, Забег за кольцами, QBlocks и шашки против бота.",
+            "🎮 Новые игры в Mini App: Мототрип, QBlocks, Порт Соника и шашки против бота.",
+            "☕ Понравился бот? Поддержать автора можно через Ko-fi или TON — кнопка в главном меню.",
             "🎉 Переделанные пати: карточка лобби, голосование кнопками и вход по ссылке.",
         ],
         "en": [
@@ -546,7 +547,8 @@ WHATS_NEW_RELEASES = {
             "🚀 Boost our channel with your Telegram Premium votes: 1000 coins per vote, up to 4000. /boost",
             "🌐 Online in the Mini App: tic-tac-toe, checkers and rock-paper-scissors against real people — "
             "a random rival or a friend via a link.",
-            "🎮 New Mini App games: Moto Trip, Ring Run, QBlocks and checkers against the bot.",
+            "🎮 New Mini App games: Moto Trip, QBlocks, Sonic Port and checkers against the bot.",
+            "☕ Enjoying the bot? You can support the author via Ko-fi or TON — the button is in the main menu.",
             "🎉 Reworked parties: a lobby card, voting with buttons and joining via a link.",
         ],
         "uk": [
@@ -558,7 +560,8 @@ WHATS_NEW_RELEASES = {
             "🚀 Забустіть наш канал голосами Telegram Premium: 1000 монет за кожен голос, до 4000. /boost",
             "🌐 Онлайн у Mini App: хрестики-нулики, шашки й камінь-ножиці-папір із живими людьми — "
             "випадковий суперник або друг за посиланням.",
-            "🎮 Нові ігри в Mini App: Мототрип, Забіг за кільцями, QBlocks та шашки проти бота.",
+            "🎮 Нові ігри в Mini App: Мототрип, QBlocks, Порт Соніка та шашки проти бота.",
+            "☕ Сподобався бот? Підтримати автора можна через Ko-fi або TON — кнопка в головному меню.",
             "🎉 Перероблені паті: картка лобі, голосування кнопками та вхід за посиланням.",
         ],
     },
@@ -1333,7 +1336,7 @@ WEBAPP_GAMES = [
     ("guess", "Угадай число", "🎯", "solo"),
     ("reaction", "Блиц-реакция", "⚡", "solo"),
     ("tower", "Башня", "🏗", "solo"),
-    ("rings", "Забег за кольцами: порт Соника", "💫", "solo"),
+    ("rings", "Порт Соника", "💫", "solo"),
     ("blocks", "QBlocks", "🧩", "solo"),
     ("moto", "Мототрип", "🏍", "solo"),
     ("slot", "Слоты", "🎰", "luck"),

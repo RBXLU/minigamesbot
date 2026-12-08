@@ -1981,7 +1981,7 @@ function openAdvent() {
 /* ---------- профиль ---------- */
 
 const RECORD_GAMES = { g2048: '2048', snake: 'Змейка', tetris: 'Тетрис', flappy: 'Flappy Bird', reaction: 'Блиц-реакция', tower: 'Башня',
-  rings: 'Забег за кольцами: порт Соника', blocks: 'QBlocks', moto: 'Мототрип' };
+  rings: 'Порт Соника', blocks: 'QBlocks', moto: 'Мототрип' };
 
 function buildProfile(root) {
   if (!PROFILE) {
@@ -2950,7 +2950,7 @@ GAMES.tower = function (root, ctx) {
   return () => cancelAnimationFrame(raf);
 };
 
-/* Забег за кольцами: бег сам, прыжок нажатием (в воздухе — ещё один), собираем кольца */
+/* Порт Соника: бег сам, прыжок нажатием (в воздухе — ещё один), собираем кольца */
 GAMES.rings = function (root, ctx) {
   const H = 300, GROUND = H - 46, PX = 72, PW = 26, PH = 30;
   const width = Math.min(screenEl.clientWidth - 28, 420);
