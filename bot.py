@@ -10567,6 +10567,7 @@ def inline_handler(query):
             "secret": None,
             "guesser": None,
             "attempts": 5,
+            "tried": [],
             "finished": False
         }
 
@@ -11051,89 +11052,68 @@ def hide_set(call):
 @bot.callback_query_handler(func=lambda c: c.data.startswith("hide_secret_"))
 def hide_secret(call):
     _, _, gid, cell = call.data.split("_")
-    cell = int(cell)
     game = hide_games.get(gid)
-
     if not game or game["finished"]:
         bot.answer_callback_query(call.id, "Игра завершена")
         return
+    if call.from_user.id != game["host"]:
+        bot.answer_callback_query(call.id, "❌ Клетку загадывает создатель игры")
+        return
+    if game["secret"] is not None:
+        bot.answer_callback_query(call.id, "Вы уже спрятались")
+        return
+    game["secret"] = int(cell)
+    _hide_render(call, game, gid, f"🕵️ *Прятки*\n\nКлетка загадана! Угадайте её за {game['attempts']} попыток.")
+    bot.answer_callback_query(call.id, f"🤫 Вы спрятались в клетке {int(cell) + 1}", show_alert=True)
 
-    if call.from_user.id == game["host"]:
+
+def _hide_render(call, game, gid, text, finished=False):
+    kb = None
+    if not finished:
+        kb = types.InlineKeyboardMarkup()
+        for r in range(3):
+            kb.row(*[types.InlineKeyboardButton("❌" if r * 3 + c in game["tried"] else "⬜",
+                                                callback_data=f"hide_guess_{gid}_{r * 3 + c}") for c in range(3)])
+    bot.edit_message_text(text, inline_message_id=call.inline_message_id, reply_markup=kb, parse_mode="Markdown")
+
+
+@bot.callback_query_handler(func=lambda c: c.data.startswith("hide_guess_"))
+def hide_guess(call):
+    _, _, gid, cell = call.data.split("_")
+    cell = int(cell)
+    game = hide_games.get(gid)
+    uid = call.from_user.id
+    if not game or game["finished"]:
+        bot.answer_callback_query(call.id, "Игра завершена")
+        return
+    if uid == game["host"]:
         bot.answer_callback_query(call.id, "❌ Вы не можете угадывать свою же клетку")
         return
-
     if game["guesser"] is None:
-        game["guesser"] = call.from_user.id
-
-    if call.from_user.id != game["guesser"]:
+        game["guesser"] = uid
+    if uid != game["guesser"]:
         bot.answer_callback_query(call.id, "❌ Сейчас ход другого игрока")
         return
-
-    if game["attempts"] <= 0:
-        game["finished"] = True
-        _record_game_result_once(call.from_user.id, "hide", "losses", gid)
-        if game.get("host"):
-            _record_game_result_once(game["host"], "hide", "wins", gid)
-        bot.edit_message_text(
-            f"💀 *Попытки закончились!*\nКлетка была: {game['secret'] + 1}",
-            inline_message_id=call.inline_message_id,
-            parse_mode="Markdown"
-        )
+    if cell in game["tried"]:
+        bot.answer_callback_query(call.id, "Сюда вы уже заглядывали")
         return
-
-    kb = hide_keyboard(f"hide_guess_{gid}")
-
-    if game.get("secret") == cell:
+    game["tried"].append(cell)
+    if cell == game["secret"]:
         game["finished"] = True
-        _record_game_result_once(call.from_user.id, "hide", "wins", gid)
-        if game.get("host"):
-            _record_game_result_once(game["host"], "hide", "losses", gid)
-        try:
-            bot.edit_message_text(
-                f"🎉 *Угадали!*\nКлетка: {cell + 1}",
-                inline_message_id=call.inline_message_id,
-                parse_mode="Markdown"
-            )
-        except telebot.apihelper.ApiTelegramException as e:
-            msg = str(e).lower()
-            if "message is not modified" in msg:
-                bot.answer_callback_query(call.id, "✅ Уже отмечено")
-                return
-            raise
+        _record_game_result_once(uid, "hide", "wins", gid)
+        _record_game_result_once(game["host"], "hide", "losses", gid)
+        _hide_render(call, game, gid, f"🎉 *Угадали!*\nКлетка: {cell + 1}", finished=True)
         bot.answer_callback_query(call.id, "🎉 Правильно")
         return
-
-    game["attempts"] = max(0, game.get("attempts", 0) - 1)
+    game["attempts"] -= 1
     if game["attempts"] <= 0:
         game["finished"] = True
-        try:
-            bot.edit_message_text(
-                f"💀 *Попытки закончились!*\nКлетка была: {game.get('secret', 0) + 1}",
-                inline_message_id=call.inline_message_id,
-                parse_mode="Markdown"
-            )
-        except telebot.apihelper.ApiTelegramException as e:
-            msg = str(e).lower()
-            if "message is not modified" in msg:
-                bot.answer_callback_query(call.id, "❌ Ничего не изменилось")
-                return
-            raise
+        _record_game_result_once(uid, "hide", "losses", gid)
+        _record_game_result_once(game["host"], "hide", "wins", gid)
+        _hide_render(call, game, gid, f"💀 *Попытки закончились!*\nКлетка была: {game['secret'] + 1}", finished=True)
         bot.answer_callback_query(call.id, "💀 Попытки кончились")
         return
-
-    new_message = f"❌ Мимо!\n🔁 Осталось попыток: {game['attempts']}"
-    try:
-        bot.edit_message_text(
-            new_message,
-            inline_message_id=call.inline_message_id,
-            reply_markup=kb
-        )
-    except telebot.apihelper.ApiTelegramException as e:
-        msg = str(e).lower()
-        if "message is not modified" in msg:
-            bot.answer_callback_query(call.id, "❌ Ничего не изменилось")
-            return
-        raise
+    _hide_render(call, game, gid, f"❌ Мимо!\n🔁 Осталось попыток: {game['attempts']}")
     bot.answer_callback_query(call.id)
 
 @bot.callback_query_handler(func=lambda c: c.data.startswith("ai_"))
