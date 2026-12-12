@@ -344,7 +344,7 @@ GAME_TITLES_LANG = {
         "room_combo": "Комбо-битва (чат)",
         "room_mafia": "Мафія (чат)",
         "tower": "Вежа",
-        "rings": "Порт Соніка", "blocks": "QBlocks", "checkers": "Шашки", "moto": "Мототрип",
+        "rings": "Порт Соніка", "blocks": "QBlocks", "petrik": "Петрику, капусточка!", "checkers": "Шашки", "moto": "Мототрип",
         "plinko": "Плінко", "synth": "Синтез", "rocket": "Ракетка", "roulette": "Російська рулетка",
     },
     "ru": {
@@ -366,7 +366,7 @@ GAME_TITLES_LANG = {
         "room_combo": "Комбо-битва (чат)",
         "room_mafia": "Мафия (чат)",
         "tower": "Башня",
-        "rings": "Порт Соника", "blocks": "QBlocks", "checkers": "Шашки", "moto": "Мототрип",
+        "rings": "Порт Соника", "blocks": "QBlocks", "petrik": "Петрик, капусточка!", "checkers": "Шашки", "moto": "Мототрип",
         "plinko": "Плинко", "synth": "Синтез", "rocket": "Ракетка", "roulette": "Русская рулетка",
     },
     "en": {
@@ -388,7 +388,7 @@ GAME_TITLES_LANG = {
         "room_combo": "Combo Battle (chat)",
         "room_mafia": "Mafia (chat)",
         "tower": "Tower",
-        "rings": "Sonic Port", "blocks": "QBlocks", "checkers": "Checkers", "moto": "Moto Trip",
+        "rings": "Sonic Port", "blocks": "QBlocks", "petrik": "Petryk, Cabbage!", "checkers": "Checkers", "moto": "Moto Trip",
         "plinko": "Plinko", "synth": "Synthesis", "rocket": "Rocket", "roulette": "Russian Roulette",
     }
 }
@@ -1339,6 +1339,7 @@ WEBAPP_GAMES = [
     ("rings", "Порт Соника", "💫", "solo"),
     ("blocks", "QBlocks", "🧩", "solo"),
     ("moto", "Мототрип", "🏍", "solo"),
+    ("petrik", "Петрик, капусточка!", "🥬", "solo"),
     ("slot", "Слоты", "🎰", "luck"),
     ("plinko", "Плинко", "🔵", "luck"),
     ("synth", "Синтез", "🌀", "luck"),
@@ -15818,6 +15819,7 @@ WEBAPP_RECORD_GAMES = {
     "rings": (True, 100_000, "колец"),
     "blocks": (True, 10_000_000, "очков"),
     "moto": (True, 10_000_000, "очков"),
+    "petrik": (True, 5000, "капусток"),
 }
 
 

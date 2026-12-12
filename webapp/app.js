@@ -303,7 +303,8 @@ const SOUNDS = {
   click: [[95, 0.06, 'square', 0.3]],
   peg: [[1800, 0.03, 'sine', 0.08]],
   launch: [[180, 0.6, 'sawtooth', 0.08, 0, 720]],
-  bang: [[0, 0.7, 'noise', 0.6]]
+  bang: [[0, 0.7, 'noise', 0.6]],
+  crunch: [[0, 0.08, 'noise', 0.3], [0, 0.07, 'noise', 0.25, 0.12], [0, 0.06, 'noise', 0.2, 0.24]]
 };
 const VOLUME = [0, 0.35, 0.7, 1];
 let audioCtx = null;
@@ -614,7 +615,7 @@ const GAME_ICONS = {
   blackjack: 'heart', poker: 'clover', rps: 'hand-scissors', ttt: 'xmark', pong: 'table-tennis-paddle-ball',
   combogame: 'khanda', quizgame: 'brain', millionaire: 'sack-dollar', bship: 'ship', chess: 'chess-knight',
   mafia: 'masks-theater', wordgame: 'comments', iduel: 'hand-fist', tower: 'layer-group',
-  rings: 'ring', blocks: 'cubes', checkers: 'chess-board', moto: 'motorcycle'
+  rings: 'ring', blocks: 'cubes', checkers: 'chess-board', moto: 'motorcycle', petrik: 'carrot'
 };
 
 function gameTile(key, emoji, name, category, extra) {
@@ -1981,7 +1982,7 @@ function openAdvent() {
 /* ---------- профиль ---------- */
 
 const RECORD_GAMES = { g2048: '2048', snake: 'Змейка', tetris: 'Тетрис', flappy: 'Flappy Bird', reaction: 'Блиц-реакция', tower: 'Башня',
-  rings: 'Порт Соника', blocks: 'QBlocks', moto: 'Мототрип' };
+  rings: 'Порт Соника', blocks: 'QBlocks', moto: 'Мототрип', petrik: 'Петрик, капусточка!' };
 
 function buildProfile(root) {
   if (!PROFILE) {
@@ -3168,6 +3169,115 @@ const BLOCK_SHAPES = [
   [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]], [[0, 2], [1, 2], [2, 2], [2, 1], [2, 0]]
 ];
 const BLOCK_COLORS = ['#e5695b', '#f2a54a', '#e8cf4d', '#4caf7d', '#4ea3f0', '#8a6cf0', '#e05fa4'];
+
+/* Петрик, капусточка: капусту он ест, только когда смотрит на вас */
+const PETRIK_VOICE = {};
+
+function petrikVoice(name, force) {
+  const level = VOLUME[SETTINGS.volume] || 0;
+  if (!level) return;
+  const clip = PETRIK_VOICE[name] = PETRIK_VOICE[name] || new Audio('petrik/' + name + '.mp3');
+  if (!force && !clip.paused) return;
+  clip.volume = level;
+  clip.currentTime = 0;
+  clip.play().catch(() => {});
+}
+
+GAMES.petrik = function (root, ctx) {
+  const status = statusLine(root, 'Нажмите «Капусточка», чтобы начать');
+  const stage = el('div', 'petrik-stage');
+  const hearts = el('div', 'petrik-hearts');
+  const hare = el('img', 'petrik');
+  const cabbage = el('div', 'petrik-cabbage', '🥬');
+  hare.alt = 'Петрик';
+  stage.append(hearts, el('div', 'petrik-eyes', '👀'), hare, cabbage);
+  root.appendChild(stage);
+  root.appendChild(button('🥬 Капусточка', 'btn wide petrik-feed', tap));
+  hintLine(root, 'Давайте капусту, только когда Петрик смотрит на вас. Отвлёкся — проигнорирует.');
+  ['look', 'chew', 'groom', 'away'].forEach(name => { new Image().src = `petrik/${name}.webp`; });
+  bindKeys({ ' ': tap, Enter: tap });
+
+  let st, timer = null;
+  const later = (ms, fn) => { clearTimeout(timer); timer = setTimeout(fn, ms); };
+  const pose = name => { st.pose = name; hare.src = `petrik/${name}.webp`; stage.classList.toggle('looking', name === 'look'); };
+  const drawHearts = () => { hearts.textContent = '❤️'.repeat(st.lives) + '🤍'.repeat(3 - st.lives); };
+  const score = () => `Капусток: ${st.score}` + (st.streak >= 10 ? ' · ×2' : '');
+
+  function reset() {
+    st = { run: false, over: false, busy: false, score: 0, streak: 0, lives: 3, pose: 'look' };
+    pose('look');
+    drawHearts();
+  }
+
+  // Петрик занят своим делом, а потом ненадолго смотрит на игрока; ближе к концу ещё и дёргается впустую
+  function distract() {
+    pose(Math.random() < 0.5 ? 'groom' : 'away');
+    const wait = 600 + Math.random() * Math.max(400, 1800 - st.score * 30);
+    if (st.score > 8 && Math.random() < 0.35) later(wait / 2, () => { replay(hare, 'shake'); later(wait / 2, look); });
+    else later(wait, look);
+  }
+
+  function look() {
+    pose('look');
+    later(Math.max(380, 1100 - st.score * 20), distract);
+  }
+
+  function start() {
+    reset();
+    st.run = true;
+    status.classList.remove('win', 'lose');
+    status.textContent = score();
+    petrikVoice('start', true);
+    ctx.started();
+    later(1600, distract);
+  }
+
+  function finish() {
+    st.run = false;
+    st.over = true;
+    clearTimeout(timer);
+    pose('away');
+    const result = st.score >= 30 ? 'wins' : 'losses';
+    showOutcome(status, `${trText('Петрик наелся')}. ${trText('Капусток')}: ${st.score}`, result);
+    ctx.finish(result, { score: String(st.score) });
+    setTimeout(() => { st.over = false; }, 900);
+  }
+
+  function tap() {
+    if (!st.run) {
+      if (!st.over) start();
+      return;
+    }
+    if (st.busy) return;
+    st.busy = true;
+    if (st.pose === 'look') {
+      clearTimeout(timer);
+      st.streak += 1;
+      st.score += st.streak > 10 ? 2 : 1;
+      pose('chew');
+      replay(cabbage, 'fly');
+      sound('crunch');
+      haptic('tap');
+      petrikVoice('kapusta');
+      status.textContent = score();
+      if (st.streak === 10) toast('🔥 10 подряд — теперь капуста ×2!');
+      setTimeout(() => { st.busy = false; if (st.run) distract(); }, 450);
+      return;
+    }
+    st.streak = 0;
+    st.lives -= 1;
+    drawHearts();
+    replay(stage, 'shake');
+    haptic('lose');
+    petrikVoice('sad', true);
+    status.textContent = st.lives ? trText('Петрик проигнорировал') + ' · ' + score() : '';
+    setTimeout(() => { st.busy = false; }, 350);
+    if (!st.lives) finish();
+  }
+
+  reset();
+  return () => { clearTimeout(timer); st.run = false; };
+};
 
 GAMES.blocks = function (root, ctx) {
   const N = 8;
