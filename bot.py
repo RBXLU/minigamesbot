@@ -3782,6 +3782,23 @@ def _party_say(room, text, **kwargs):
         return None
 
 
+def _migrated_chat_id(exc):
+    """Новый ID, если группу превратили в супергруппу; иначе None."""
+    return ((getattr(exc, "result_json", None) or {}).get("parameters") or {}).get("migrate_to_chat_id")
+
+
+def _party_migrate_chat(old, new):
+    """Группа стала супергруппой: в пуле и в идущих пати меняем её ID на новый."""
+    def run(rooms):
+        if old in rooms["pool"]:
+            rooms["pool"] = [new if cid == old else cid for cid in rooms["pool"] if cid != new]
+        for room in rooms["active"].values():
+            if room.get("chat_id") == old:
+                room["chat_id"] = new
+    _party_tx(run)
+    LOGGER.info("Группа %s стала супергруппой %s — пати переехали", old, new)
+
+
 def _party_invite_link(code, room):
     """Своя ссылка у каждой пати: при закрытии её отзываем, и в следующую пати по ней не войти."""
     if room.get("invite_link"):
@@ -3789,8 +3806,12 @@ def _party_invite_link(code, room):
     try:
         link = bot.create_chat_invite_link(room["chat_id"], name=f"party {code}", expire_date=int(room["ends_at"])).invite_link
     except Exception as e:
-        log_exception("party_invite_link", e)
-        return None
+        new_id = _migrated_chat_id(e)
+        if not new_id or new_id == room["chat_id"]:
+            log_exception("party_invite_link", e)
+            return None
+        _party_migrate_chat(room["chat_id"], new_id)
+        return _party_invite_link(code, dict(room, chat_id=new_id))
     _party_edit(code, lambda fresh: fresh.update(invite_link=link))
     return link
 
@@ -9806,6 +9827,11 @@ def room_unregister_cmd(message):
         bot.send_message(chat_id, "✅ Группа убрана из пула пати.")
     else:
         bot.send_message(chat_id, "ℹ️ Этой группы нет в пуле.")
+
+
+@bot.message_handler(content_types=["migrate_to_chat_id"])
+def on_group_migrated(message):
+    _party_migrate_chat(message.chat.id, message.migrate_to_chat_id)
 
 
 @bot.message_handler(content_types=["new_chat_members"])
