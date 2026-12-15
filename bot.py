@@ -6324,7 +6324,8 @@ def ask_ai(prompt: str, user_id: int) -> str:
                     {"role": "user", "content": prompt[:2000]}
                 ],
                 temperature=0.7,
-                max_tokens=900
+                max_tokens=900,
+                extra_body={"chat_template_kwargs": {"enable_thinking": False}}
             )
             return chat.choices[0].message.content
         except Exception as e:
