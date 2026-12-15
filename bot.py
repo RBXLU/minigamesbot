@@ -6328,7 +6328,7 @@ def ask_ai(prompt: str, user_id: int) -> str:
             return chat.choices[0].message.content
         except Exception as e:
             last_err = e
-            LOGGER.warning("AI ERROR attempt %s/3: %r", attempt + 1, e)
+            LOGGER.warning("AI ERROR attempt %s/3: %r %s", attempt + 1, e, str(getattr(e, "body", "") or "")[:300])
             if attempt < 2 and _is_retryable_ai_error(e):
                 time.sleep(1.2 + attempt)
                 continue
