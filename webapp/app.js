@@ -400,6 +400,12 @@ const ERRORS = {
   'not enough coins': 'Монет пока не хватает — сыграйте пару партий',
   'not enough pumpkins': 'Тыкв пока не хватает',
   'too large': 'Слишком большой файл',
+  'room not found': 'Комнаты с таким кодом нет',
+  'room full': 'В комнате уже 6 игроков',
+  'game is on': 'Там уже идёт раунд — подождите его конца',
+  'need players': 'Нужно хотя бы два игрока',
+  'bad picture': 'Рисунок не отправился — попробуйте ещё раз',
+  'too late': 'Время уже вышло',
   'not enough trees': 'Ёлочек пока не хватает',
   'calendar closed': 'Календарь сейчас закрыт',
   'unauthorized': 'Откройте приложение из чата с ботом — так мы узнаем, что это вы',
@@ -615,7 +621,7 @@ const GAME_ICONS = {
   blackjack: 'heart', poker: 'clover', rps: 'hand-scissors', ttt: 'xmark', pong: 'table-tennis-paddle-ball',
   combogame: 'khanda', quizgame: 'brain', millionaire: 'sack-dollar', bship: 'ship', chess: 'chess-knight',
   mafia: 'masks-theater', wordgame: 'comments', iduel: 'hand-fist', tower: 'layer-group',
-  rings: 'ring', blocks: 'cubes', checkers: 'chess-board', moto: 'motorcycle', petrik: 'carrot'
+  rings: 'ring', blocks: 'cubes', draw: 'palette', checkers: 'chess-board', moto: 'motorcycle', petrik: 'carrot'
 };
 
 function gameTile(key, emoji, name, category, extra) {
@@ -776,6 +782,13 @@ function onlineSection(root) {
     });
     grid.appendChild(tile);
   });
+  const draw = gameTile('draw', '🎨', 'Рисовалка', 'online', el('span', 'played', '2–6 игроков'));
+  draw.addEventListener('click', event => {
+    ripple(event, draw);
+    haptic('tap');
+    openDraw();
+  });
+  grid.appendChild(draw);
   stagger(grid.children);
   root.appendChild(grid);
 }
@@ -1045,6 +1058,382 @@ function openOnline(game, joinCode) {
       clearTimeout(timer);
       clearInterval(tick);
       call('leave').catch(() => {});
+    };
+  });
+}
+
+/* ---------- рисовалка: комната на 2–6 игроков ---------- */
+// У каждого своя тема, 5 минут на рисунок, потом все угадывают чужие рисунки.
+
+const DRAW_COLORS = ['#1d1d1f', '#e5484d', '#f2994a', '#f2c94c', '#3fbf87', '#2f80ed', '#9b51e0', '#8d5a3b'];
+const DRAW_SIZES = [4, 10, 24];
+
+function drawPad(root) {
+  const SIZE = 480;
+  const canvas = el('canvas', 'draw-canvas');
+  canvas.width = canvas.height = SIZE;
+  const ctx = canvas.getContext('2d');
+  const strokes = [];
+  let color = DRAW_COLORS[0], size = DRAW_SIZES[1], eraser = false, current = null;
+  ctx.lineCap = ctx.lineJoin = 'round';
+
+  function line(s, from) {
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = s.size;
+    ctx.beginPath();
+    const pts = s.pts.slice(from);
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    pts.forEach(([x, y]) => ctx.lineTo(x, y + (pts.length === 1 ? 0.01 : 0)));
+    ctx.stroke();
+  }
+  function redraw() {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, SIZE, SIZE);
+    strokes.forEach(s => line(s, 0));
+  }
+  const point = e => {
+    const r = canvas.getBoundingClientRect();
+    return [(e.clientX - r.left) * SIZE / r.width, (e.clientY - r.top) * SIZE / r.height];
+  };
+  canvas.addEventListener('pointerdown', e => {
+    canvas.setPointerCapture(e.pointerId);
+    current = { color: eraser ? '#fff' : color, size: eraser ? size * 2 : size, pts: [point(e)] };
+    strokes.push(current);
+    line(current, 0);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!current) return;
+    current.pts.push(point(e));
+    line(current, current.pts.length - 2);
+  });
+  ['pointerup', 'pointercancel'].forEach(name => canvas.addEventListener(name, () => { current = null; }));
+  redraw();
+  root.appendChild(canvas);
+
+  const tools = el('div', 'draw-tools');
+  const pick = (node, group) => { group.querySelectorAll('.on').forEach(b => b.classList.remove('on')); node.classList.add('on'); };
+  const colors = el('div', 'draw-row');
+  DRAW_COLORS.forEach((c, i) => {
+    const b = el('button', 'draw-color' + (i ? '' : ' on'));
+    b.style.background = c;
+    b.addEventListener('click', () => { color = c; eraser = false; pick(b, tools); haptic('tap'); });
+    colors.appendChild(b);
+  });
+  const rubber = el('button', 'draw-color draw-eraser');
+  rubber.appendChild(icon('eraser'));
+  rubber.addEventListener('click', () => { eraser = true; pick(rubber, tools); haptic('tap'); });
+  colors.appendChild(rubber);
+  const sizes = el('div', 'draw-row');
+  DRAW_SIZES.forEach(s => {
+    const b = el('button', 'draw-size' + (s === size ? ' on' : ''));
+    const dot = el('i');
+    dot.style.width = dot.style.height = Math.max(6, s * 0.8) + 'px';
+    b.appendChild(dot);
+    b.addEventListener('click', () => { size = s; pick(b, sizes); haptic('tap'); });
+    sizes.appendChild(b);
+  });
+  sizes.appendChild(button('', 'draw-size', () => { strokes.pop(); redraw(); }, 'rotate-left'));
+  sizes.appendChild(button('', 'draw-size', () => { strokes.length = 0; redraw(); }, 'trash'));
+  tools.appendChild(colors);
+  tools.appendChild(sizes);
+  root.appendChild(tools);
+
+  return {
+    empty: () => !strokes.length,
+    picture() {
+      const webp = canvas.toDataURL('image/webp', 0.8);
+      const pic = webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png');
+      return pic.length < 380000 ? pic : canvas.toDataURL('image/jpeg', 0.7);
+    }
+  };
+}
+
+function openDraw(joinCode) {
+  if (showLock()) return;
+  openScreen('Рисовалка', true, root => {
+    let alive = true, timer = null, tick = null, view = null, built = '', pad = null, sending = false, sent = false;
+    let pics = {}, picsRound = '';
+    const box = el('div', 'online draw');
+    root.appendChild(box);
+    const call = (op, extra) => action('draw', Object.assign({ op }, extra || {}));
+    let timerEl = null, statusEl = null, guessInputs = {};
+
+    function schedule(ms) {
+      clearTimeout(timer);
+      if (alive) timer = setTimeout(poll, ms);
+    }
+
+    async function poll() {
+      if (!alive) return;
+      try {
+        apply(await call('poll', view ? { code: view.code, version: view.version, have: picsRound } : {}));
+      } catch (e) { /* сеть моргнула — спросим ещё раз */ }
+      schedule(view && view.phase !== 'lobby' && view.phase !== 'result' ? 1000 : 1500);
+    }
+
+    async function send(op, extra) {
+      if (sending) return null;
+      sending = true;
+      try {
+        const res = await call(op, Object.assign({ have: picsRound }, extra || {}));
+        apply(res);
+        return res;
+      } catch (e) {
+        toast(e.message);
+        return null;
+      } finally {
+        sending = false;
+      }
+    }
+
+    function apply(res) {
+      if (!alive || !res) return;
+      if (res.status === 'same') {
+        if (view) { view.deadline = res.deadline; showTimer(); }
+        return;
+      }
+      if (res.status !== 'room') {
+        view = null;
+        built = '';
+        return renderIdle();
+      }
+      const before = view;
+      view = res.room;
+      if (view.pics) { pics = view.pics; picsRound = view.round; }
+      if (before && before.phase !== view.phase) { sound('tick'); haptic('tap'); }
+      if (before && before.phase === 'judge' && view.phase === 'result') finished();
+      render();
+    }
+
+    function finished() {
+      const mine = view.scores.find(s => s[2]);
+      const top = view.scores.length ? view.scores[0][1] : 0;
+      if (mine && top > 0 && mine[1] === top) { sound('win'); celebrate(); }
+      setTimeout(() => refreshProfile(false), 800);
+    }
+
+    function showTimer() {
+      if (!timerEl || !view) return;
+      const s = view.deadline;
+      timerEl.textContent = s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '';
+      timerEl.classList.toggle('low', s > 0 && s <= 15);
+      if (s <= 2 && view.phase === 'draw' && !view.drawn && pad && !pad.empty() && !sent) submitDrawing();
+      if (s <= 2 && view.phase === 'guess' && !view.guessed && !sent) submitGuesses();
+    }
+
+    function head(text) {
+      const row = el('div', 'online-head');
+      row.appendChild(el('span', 'me', text));
+      timerEl = el('span', 'online-timer');
+      row.appendChild(timerEl);
+      box.appendChild(row);
+      statusEl = el('div', 'status');
+      box.appendChild(statusEl);
+    }
+
+    function waiting() {
+      const left = view.players.filter(p => !p.done).length;
+      return `${trText('Ждём остальных')}: ${left}`;
+    }
+
+    function render() {
+      const key = view.code + view.round + view.phase;
+      if (key === built && (view.phase === 'draw' || view.phase === 'guess')) {
+        statusEl.textContent = (view.phase === 'draw' ? view.drawn : view.guessed) ? waiting() : statusEl.textContent;
+        if (view.phase === 'draw' && view.drawn && pad) renderDrawn();
+        if (view.phase === 'guess' && view.guessed) renderGuessed();
+        return showTimer();
+      }
+      built = key;
+      sent = false;
+      box.innerHTML = '';
+      pad = null;
+      guessInputs = {};
+      ({ lobby: renderLobby, draw: renderDraw, guess: renderGuess, judge: renderJudge, result: renderResult })[view.phase]();
+      showTimer();
+    }
+
+    /* ---- без комнаты ---- */
+    function renderIdle() {
+      box.innerHTML = '';
+      const lead = el('div', 'online-lobby');
+      lead.appendChild(el('div', 'online-lead', 'Нарисуй и угадай'));
+      lead.appendChild(el('div', 'hint', 'От 2 до 6 игроков. Каждый получает свою тему и 5 минут на рисунок, потом все угадывают чужие. Кто ближе — тому балл.'));
+      box.appendChild(lead);
+      box.appendChild(button('Создать комнату', 'btn wide', () => send('create'), 'palette'));
+      const input = el('input', 'input draw-code-input');
+      input.maxLength = 5;
+      input.placeholder = trText('Код комнаты');
+      input.autocapitalize = 'characters';
+      box.appendChild(input);
+      box.appendChild(button('Войти по коду', 'btn wide secondary', () => {
+        if (input.value.trim()) send('join', { code: input.value.trim() });
+      }, 'right-to-bracket'));
+    }
+
+    function playerList(mark) {
+      const list = el('div', 'draw-players');
+      view.players.forEach(p => {
+        const row = el('div', 'draw-player' + (p.seat === view.me ? ' me' : ''));
+        row.appendChild(el('span', null, (p.host ? '👑 ' : '') + p.name));
+        if (mark) row.appendChild(el('span', 'draw-mark', mark(p)));
+        list.appendChild(row);
+      });
+      box.appendChild(list);
+    }
+
+    function leaveButton() {
+      box.appendChild(button('Выйти из комнаты', 'btn wide ghost', () => send('leave')));
+    }
+
+    function renderLobby() {
+      const lead = el('div', 'online-lobby');
+      lead.appendChild(el('div', 'online-code', view.code));
+      lead.appendChild(el('div', 'online-lead', `${trText('Игроков')}: ${view.players.length}/6`));
+      lead.appendChild(el('div', 'hint', view.host ? 'Позовите друзей и начните, когда все соберутся' : 'Ждём, пока создатель комнаты начнёт игру'));
+      box.appendChild(lead);
+      playerList();
+      box.appendChild(button('Позвать друзей', 'btn wide secondary', () => {
+        const link = `https://t.me/${CFG.bot_username}?startapp=draw_${view.code}`;
+        openLink('https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(trText('Порисуем? Угадай, что я нарисовал')));
+      }, 'user-plus'));
+      if (view.host) {
+        const start = button('Начать', 'btn wide', () => send('start'), 'play');
+        start.disabled = view.players.length < 2;
+        box.appendChild(start);
+      }
+      leaveButton();
+    }
+
+    /* ---- рисуем ---- */
+    async function submitDrawing() {
+      if (sent || !pad || pad.empty()) return;
+      sent = true;
+      if (!await send('draw', { pic: pad.picture() })) sent = false;
+    }
+
+    function renderDraw() {
+      head(trText('Ваша тема'));
+      const theme = el('div', 'draw-theme', view.theme);
+      box.insertBefore(theme, statusEl);
+      if (view.drawn) return renderDrawn();
+      statusEl.textContent = 'Нарисуйте тему, не подписывая её словами';
+      pad = drawPad(box);
+      box.appendChild(button('Готово', 'btn wide', () => {
+        if (pad.empty()) return toast('Сначала нарисуйте что-нибудь');
+        submitDrawing();
+      }, 'check'));
+    }
+
+    function renderDrawn() {
+      box.querySelectorAll('.draw-canvas, .draw-tools, .draw-players, .btn').forEach(n => n.remove());
+      pad = null;
+      statusEl.textContent = waiting();
+      playerList(p => p.done ? '✅' : '✏️');
+    }
+
+    /* ---- угадываем ---- */
+    async function submitGuesses() {
+      if (sent) return;
+      sent = true;
+      const guesses = {};
+      Object.entries(guessInputs).forEach(([seat, input]) => { if (input.value.trim()) guesses[seat] = input.value.trim(); });
+      if (!await send('guess', { guesses })) sent = false;
+    }
+
+    function renderGuess() {
+      head(trText('Что здесь нарисовано?'));
+      if (view.guessed) return renderGuessed();
+      statusEl.textContent = 'Напишите догадку под каждым рисунком';
+      const authors = Object.fromEntries(view.players.map(p => [p.seat, p.name]));
+      Object.keys(pics).map(Number).filter(seat => seat !== view.me).forEach(seat => {
+        const card = el('div', 'draw-card');
+        const img = el('img', 'draw-pic');
+        img.src = pics[seat];
+        card.appendChild(img);
+        if (authors[seat]) card.appendChild(el('div', 'hint', `${trText('Рисовал(а)')} ${authors[seat]}`));
+        const input = el('input', 'input');
+        input.maxLength = 40;
+        input.placeholder = trText('Ваша догадка');
+        card.appendChild(input);
+        guessInputs[seat] = input;
+        box.appendChild(card);
+      });
+      box.appendChild(button('Отправить ответы', 'btn wide', submitGuesses, 'paper-plane'));
+    }
+
+    function renderGuessed() {
+      box.querySelectorAll('.draw-card, .draw-players, .btn').forEach(n => n.remove());
+      guessInputs = {};
+      statusEl.textContent = waiting();
+      playerList(p => p.done ? '✅' : '🤔');
+    }
+
+    function renderJudge() {
+      const lead = el('div', 'online-lobby');
+      lead.appendChild(el('div', 'spinner'));
+      lead.appendChild(el('div', 'online-lead', 'Считаем баллы'));
+      lead.appendChild(el('div', 'hint', 'Сверяем догадки с темами'));
+      box.appendChild(lead);
+    }
+
+    /* ---- итоги ---- */
+    function renderResult() {
+      head(trText('Итоги'));
+      const top = view.scores.length ? view.scores[0][1] : 0;
+      statusEl.textContent = top ? '🏆 ' + view.scores.filter(s => s[1] === top).map(s => s[0]).join(', ') : 'Баллов никто не набрал';
+      const scores = el('div', 'draw-players');
+      view.scores.forEach(([name, points, me], i) => {
+        const row = el('div', 'draw-player' + (me ? ' me' : ''));
+        row.appendChild(el('span', null, (i === 0 && points ? '🏆 ' : '') + name));
+        row.appendChild(el('b', null, String(points)));
+        scores.appendChild(row);
+      });
+      box.appendChild(scores);
+      if (!view.results.length) hintLine(box, 'Никто не успел нарисовать — попробуйте ещё раз');
+      view.results.forEach(r => {
+        const card = el('div', 'draw-card');
+        if (pics[r.seat]) {
+          const img = el('img', 'draw-pic');
+          img.src = pics[r.seat];
+          card.appendChild(img);
+        }
+        card.appendChild(el('div', 'draw-answer', `${r.name}: «${r.theme}»${r.guessed ? ' · +1' : ''}`));
+        if (!r.guesses.length) card.appendChild(el('div', 'hint', 'Никто не угадывал'));
+        r.guesses.forEach(g => {
+          const row = el('div', 'draw-guess' + (g.point ? ' best' : '') + (g.me ? ' me' : ''));
+          row.appendChild(el('span', null, `${g.name}: ${g.text}`));
+          row.appendChild(el('span', 'draw-mark', g.score >= 50 ? `${g.score}%${g.point ? ' · +1' : ''}` : trText('мимо')));
+          card.appendChild(row);
+        });
+        box.appendChild(card);
+      });
+      hintLine(box, 'Балл получает самая близкая догадка, а художник — если его рисунок угадали');
+      if (view.host) box.appendChild(button('Ещё раунд', 'btn wide', () => send('start'), 'rotate-right'));
+      else hintLine(box, 'Новый раунд начнёт создатель комнаты');
+      leaveButton();
+    }
+
+    (async () => {
+      try {
+        const res = await call('poll');
+        if (joinCode && (res.status !== 'room' || res.room.code !== joinCode.toUpperCase())) {
+          try { apply(await call('join', { code: joinCode })); }
+          catch (e) { toast(e.message); apply(res); }
+        } else apply(res);
+      } catch (e) {
+        box.appendChild(el('div', 'hint', e.message));
+      }
+      schedule(1000);
+      tick = setInterval(() => {
+        if (view && view.deadline > 0) { view.deadline -= 1; showTimer(); }
+      }, 1000);
+    })();
+
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      clearInterval(tick);
     };
   });
 }
@@ -5894,6 +6283,7 @@ async function boot() {
     if (screen === 'advent') openAdvent();
     // t.me/<бот>?startapp=duel_КОД — приглашение в онлайн-партию
     if (start.startsWith('duel_')) openOnline('ttt', start.slice(5));
+    if (start.startsWith('draw_')) openDraw(start.slice(5));
     if (screen === 'settings') openSettings();
     const requested = params.get('game') || (start.startsWith('game_') ? start.slice(5) : '');
     if (requested && GAMES[requested]) {

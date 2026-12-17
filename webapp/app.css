@@ -1272,6 +1272,28 @@ canvas.moto-canvas { touch-action: none; }
 .rps-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 420px; margin: 10px auto 0; }
 .rps-btn { padding: 14px 4px; font-size: 15px; }
 
+/* рисовалка */
+.draw-theme { text-align: center; font: 800 26px/1.2 var(--font); margin: 6px 0 2px; color: var(--accent); }
+.draw-canvas { display: block; width: 100%; max-width: 420px; aspect-ratio: 1; margin: 10px auto 0; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px var(--line); touch-action: none; }
+.draw-tools { max-width: 420px; margin: 8px auto 10px; display: grid; gap: 8px; }
+.draw-row { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.draw-color, .draw-size { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; padding: 0; display: grid; place-items: center; background: var(--card-2); color: var(--text); }
+.draw-size { width: 44px; border-radius: 12px; }
+.draw-size i { display: block; border-radius: 50%; background: var(--text); }
+.draw-color { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); }
+.draw-color.on, .draw-size.on { border-color: var(--accent); transform: scale(1.1); }
+.draw-players { max-width: 420px; margin: 10px auto; display: grid; gap: 6px; }
+.draw-player { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 12px; background: var(--card-2); font-weight: 700; }
+.draw-player.me { box-shadow: inset 0 0 0 2px var(--accent); }
+.draw-mark { color: var(--muted); font-weight: 700; }
+.draw-card { max-width: 420px; margin: 12px auto; padding: 10px; border-radius: 16px; background: var(--card); box-shadow: 0 0 0 1px var(--line); display: grid; gap: 8px; }
+.draw-pic { width: 100%; aspect-ratio: 1; border-radius: 12px; background: #fff; }
+.draw-answer { font-weight: 800; }
+.draw-guess { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.draw-guess.best { color: var(--good); font-weight: 700; }
+.draw-guess.me span:first-child { text-decoration: underline; }
+.draw-code-input { max-width: 420px; margin: 14px auto 0; display: block; text-align: center; text-transform: uppercase; letter-spacing: 4px; font-weight: 800; }
+
 /* Новый год: календарь, лавка, рамки */
 .coins.trees { background: linear-gradient(180deg, #123a26, #0b2618); border-color: rgba(90, 210, 140, .35); color: #8ef0b4; }
 .banner.winter { background: linear-gradient(135deg, #0d2340, #123a5c 55%, #1d4a3a); border-color: rgba(140, 200, 255, .35); cursor: pointer; }

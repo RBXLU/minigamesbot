@@ -16,7 +16,7 @@ ACTION_WINDOW = 10        # секунд
 ACTION_BURST = 40         # действий за окно: игре хватает с запасом, спаму — нет
 BODY_LIMIT = 64 * 1024
 UPLOAD_LIMIT = 3 * 1024 * 1024
-UPLOAD_PATHS = {"/api/action/admin"}   # фото баннера из админки
+UPLOAD_PATHS = {"/api/action/admin", "/api/action/draw"}   # фото баннера и рисунки
 
 
 def verify_init_data(init_data, bot_token, max_age=INIT_DATA_MAX_AGE):
