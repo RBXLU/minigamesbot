@@ -350,7 +350,7 @@ GAME_TITLES_LANG = {
     },
     "ru": {
         "rps": "Камень-ножницы-бумага", "ttt": "Крестики-нолики",
-        "millionaire": "Миллионер", "coin": "Орел или решка",
+        "millionaire": "Миллионер", "coin": "Орёл или решка",
         "wordle": "Wordle", "bship": "Морской бой",
         "chess": "Шахматы", "guess": "Угадай число",
         "slot": "Казино", "snake": "Змейка",
@@ -1754,9 +1754,20 @@ SHOP_ITEMS = {
 }
 
 
+def _heal_played(rec):
+    """Партий в игре не бывает меньше, чем результатов: недостающие добавляем."""
+    for row in _game_stats(rec).values():
+        played, wins, losses, draws = (int((row or {}).get(k, 0) or 0) for k in ("played", "wins", "losses", "draws"))
+        gap = wins + losses + draws - played
+        if gap > 0:
+            row["played"] = played + gap
+            rec["games_total"] = int(rec.get("games_total", 0) or 0) + gap
+
+
 def _ensure_profile_fields(rec):
     if not isinstance(rec, dict):
         rec = {}
+    _heal_played(rec)
     if not isinstance(rec.get("inventory"), list):
         rec["inventory"] = []
     if "coins" not in rec:
@@ -2897,7 +2908,7 @@ def _games_ranking():
     if now - _ranking_cache["at"] > 600:
         rows = []
         for uid_str, rec in _iter_users():
-            rows.append((int(rec.get("games_total", 0) or 0), uid_str))
+            rows.append((int(_ensure_profile_fields(rec).get("games_total", 0) or 0), uid_str))
         rows.sort(key=lambda row: (-row[0], row[1]))
         _ranking_cache.update(at=now, rows=rows)
     return _ranking_cache["rows"]
@@ -2987,13 +2998,13 @@ def _webapp_year(uid, tg_user, payload):
         **{key: stats[key] for key in ("year", "name", "games", "wins", "losses", "draws", "best_streak", "achievements",
                                        "achievements_total", "rank", "players")},
         "winrate": round(stats["winrate"]),
-        "ahead": round((stats["players"] - stats["rank"]) * 100 / max(1, stats["players"] - 1)),
+        "ahead": (stats["players"] - stats["rank"]) * 100 // max(1, stats["players"] - 1),
         "kinds": len(stats["top"]),
         "top": [{"key": key, "title": get_game_title(uid, key), "played": count} for key, count in stats["top"][:3]],
         "type": _year_type(stats["top"]),
         "events": {"pumpkins": _hw_bucket(rec)["earned"], "cells": len(_ny_bucket(rec)["opened"]),
                    "level": ev.season_progress(_season_bucket(rec)["xp"])[0]},
-        "all": {"games": sum(int(n or 0) for n in everyone.values()), "favorite": get_game_title(uid, best) if best else None},
+        "all": {"games": sum(total for total, _ in _games_ranking()), "favorite": get_game_title(uid, best) if best else None},
         "link": _referral_link(uid),
     }
 

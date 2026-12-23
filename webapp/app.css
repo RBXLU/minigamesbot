@@ -81,6 +81,12 @@ body::before {
   transition: transform .25s var(--ease);
 }
 .coins[hidden] { display: none; }
+@media (max-width: 480px) {
+  #topbar { gap: 8px; }
+  #back:not([hidden]) ~ .pumpkins, #back:not([hidden]) ~ .trees { display: none; }
+  .coins { padding: 7px 9px; font-size: 13px; }
+}
+@media (max-width: 350px) { .coins.pumpkins { display: none; } }
 .coins.bump { animation: bump .45s var(--ease); }
 .coins.up { color: var(--good); }
 .coins.down { color: var(--bad); }

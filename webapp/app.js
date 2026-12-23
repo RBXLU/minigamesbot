@@ -2450,16 +2450,18 @@ function yearSlides(root, d) {
     }],
     ['#4ea3f0', d.wins, s => {
       big(s, d.wins, trText(plural(d.wins, 'победа', 'победы', 'побед')));
-      facts(s, [[d.winrate + '%', 'доля побед'], [num(d.losses), 'поражений'], [num(d.draws), 'ничьих']]);
+      facts(s, [[d.winrate + '%', 'доля побед'], [num(d.losses), plural(d.losses, 'поражение', 'поражения', 'поражений')],
+        [num(d.draws), plural(d.draws, 'ничья', 'ничьи', 'ничьих')]]);
     }],
     ['#21c0c9', d.best_streak > 1, s => {
       big(s, d.best_streak, `${trText(plural(d.best_streak, 'день', 'дня', 'дней'))} ${trText('подряд')}`);
       line(s, 'Ваша самая длинная серия');
-      facts(s, [[d.kinds, 'разных игр попробовали'], [`${d.achievements}/${d.achievements_total}`, 'достижений открыто']]);
+      facts(s, [[d.kinds, plural(d.kinds, 'игру попробовали', 'разные игры попробовали', 'разных игр попробовали')], [`${d.achievements}/${d.achievements_total}`, 'достижений открыто']]);
     }],
     ['#ff8fb3', pumpkins || cells || level, s => {
       s.appendChild(el('div', 'year-title', 'Праздники вы не пропустили'));
-      facts(s, [[pumpkins && num(pumpkins), 'тыкв собрано на Хеллоуин'], [cells, 'ячеек календаря открыто'], [level, 'уровень сезонного пропуска']]);
+      facts(s, [[pumpkins && num(pumpkins), plural(pumpkins, 'тыква собрана на Хеллоуин', 'тыквы собраны на Хеллоуин', 'тыкв собрано на Хеллоуин')],
+        [cells, plural(cells, 'ячейка календаря открыта', 'ячейки календаря открыты', 'ячеек календаря открыто')], [level, 'уровень сезонного пропуска']]);
     }],
     ['#8b7bf0', type, s => {
       s.appendChild(el('div', 'year-label', 'Ваш характер'));
