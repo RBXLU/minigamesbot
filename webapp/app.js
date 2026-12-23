@@ -718,7 +718,8 @@ function buildHome(root) {
     items.forEach(([key, name, emoji]) => {
       const played = PROFILE && PROFILE.game_stats[key] ? PROFILE.game_stats[key].played : 0;
       const best = PROFILE && PROFILE.records ? PROFILE.records[key] : null;
-      const note = best ? el('span', 'played record', '🏆 рекорд ' + best)
+      const note = CFG.until[key] ? el('span', 'played', `⏳ ${trText('до')} ${CFG.until[key]}`)
+        : best ? el('span', 'played record', '🏆 рекорд ' + best)
         : played ? el('span', 'played', played + ' ' + plural(played, 'партия', 'партии', 'партий'))
         : el('span', 'played', 'ещё не играли');
       const tile = gameTile(key, emoji, name, category, note);
@@ -2556,7 +2557,7 @@ function buildProfile(root) {
 
   sectionTitle(root, 'Ваши рекорды', 'Первые трое за неделю получают монеты — нажмите на игру, чтобы увидеть топ');
   const records = el('div', 'list');
-  Object.entries(RECORD_GAMES).forEach(([key, name]) => {
+  Object.entries(RECORD_GAMES).filter(([key]) => PROFILE.records[key] || CFG.games.some(g => g[0] === key)).forEach(([key, name]) => {
     const row = el('button', 'list-row');
     row.appendChild(el('span', null, name));
     const best = PROFILE.records[key];
@@ -2830,8 +2831,8 @@ const GAMES = {};
 function openGame(key, name) {
   if (showLock()) return;
   const builder = GAMES[key];
-  if (!builder) {
-    toast('Эту игру ещё доделываем — скоро будет');
+  if (!builder || !CFG.games.some(g => g[0] === key)) {
+    toast(builder ? 'Эта игра уже закончилась' : 'Эту игру ещё доделываем — скоро будет');
     return;
   }
   const session = newSession();
@@ -2856,6 +2857,7 @@ function openGame(key, name) {
   };
   openScreen(name, true, root => {
     if (RECORD_GAMES[key]) recordBar(root, key, name);
+    if (CFG.until[key]) root.appendChild(el('div', 'game-note', `${trText('Временная игра, до')} ${CFG.until[key]}`));
     if (CFG.game_notes && CFG.game_notes[key]) root.appendChild(el('div', 'game-note', CFG.game_notes[key]));
     return builder(root, ctx);
   });

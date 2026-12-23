@@ -529,7 +529,7 @@ WHATS_NEW_RELEASES = {
             "и карточка для друзей, до 10 января. /year",
             "🎨 Рисовалка на 2–6 игроков: каждый рисует свою тему 5 минут, остальные угадывают. "
             "Раздел «Онлайн» в Mini App, друзей зовите по ссылке или коду.",
-            "🥬 Новая игра «Петрик, капусточка!»: кормите Петрика, только пока он на вас смотрит.",
+            "🥬 Временная игра «Петрик, капусточка!», до 6 января: кормите Петрика, только пока он на вас смотрит.",
             "🫣 Прятки снова работают: один прячется, другой ищет.",
             "🎉 Пати не ломаются, когда группа становится супергруппой.",
             "🤖 ИИ отвечает быстрее и не обрывает ответ на полуслове.",
@@ -539,7 +539,7 @@ WHATS_NEW_RELEASES = {
             "and a card for your friends, until Jan 10. /year",
             "🎨 Draw & Guess for 2–6 players: everyone draws their own topic for 5 minutes, the rest guess. "
             "Find it under “Online” in the Mini App and invite friends with a link or a code.",
-            "🥬 New game “Petryk, Cabbage!”: feed Petryk only while he is looking at you.",
+            "🥬 Limited-time game “Petryk, Cabbage!”, until Jan 6: feed Petryk only while he is looking at you.",
             "🫣 Hide and seek works again: one player hides, the other seeks.",
             "🎉 Parties no longer break when a group becomes a supergroup.",
             "🤖 The AI answers faster and no longer cuts off mid-sentence.",
@@ -549,7 +549,7 @@ WHATS_NEW_RELEASES = {
             "і картка для друзів, до 10 січня. /year",
             "🎨 Малювалка на 2–6 гравців: кожен малює свою тему 5 хвилин, решта вгадує. "
             "Розділ «Онлайн» у Mini App, друзів кличте за посиланням або кодом.",
-            "🥬 Нова гра «Петрику, капусточка!»: годуйте Петрика, лише поки він на вас дивиться.",
+            "🥬 Тимчасова гра «Петрику, капусточка!», до 6 січня: годуйте Петрика, лише поки він на вас дивиться.",
             "🫣 Хованки знову працюють: один ховається, інший шукає.",
             "🎉 Паті не ламаються, коли група стає супергрупою.",
             "🤖 ШІ відповідає швидше й не обриває відповідь на півслові.",
@@ -15836,18 +15836,24 @@ def webapp_command(message):
         message.chat.id,
         localized_text(
             uid,
-            f"🎮 Все игры в одном приложении: {len(WEBAPP_GAMES)} мини-игр, прогресс общий с ботом.",
-            f"🎮 All games in one app: {len(WEBAPP_GAMES)} mini-games, progress shared with the bot.",
-            f"🎮 Усі ігри в одному застосунку: {len(WEBAPP_GAMES)} міні-ігор, прогрес спільний із ботом.",
+            f"🎮 Все игры в одном приложении: {len(_webapp_games())} мини-игр, прогресс общий с ботом.",
+            f"🎮 All games in one app: {len(_webapp_games())} mini-games, progress shared with the bot.",
+            f"🎮 Усі ігри в одному застосунку: {len(_webapp_games())} міні-ігор, прогрес спільний із ботом.",
         ),
         reply_markup=kb,
     )
 
 
+def _webapp_games():
+    """Игры, открытые сейчас: временные видны только в своё окно дат."""
+    return [game for game in WEBAPP_GAMES if game[0] not in ev.TEMP_GAMES or ev.is_event_active(game[0])]
+
+
 def _webapp_datasets():
     """Данные для Mini App берутся из тех же констант, что и чат-версии игр."""
     return {
-        "games": WEBAPP_GAMES,
+        "games": _webapp_games(),
+        "until": {key: ev.event_window(key)[1].strftime("%d.%m") for key in ev.TEMP_GAMES},
         "game_notes": WEBAPP_GAME_NOTES,
         "chat_only": WEBAPP_CHAT_ONLY_GAMES,
         "bot_username": INLINE_BOT_USERNAME,
@@ -16229,7 +16235,7 @@ def _webapp_report_allowed(user_id):
 def _webapp_apply_result(user_id, tg_user, payload):
     """Записывает партию из Mini App теми же функциями, что и чат-версия."""
     game_key = str(payload.get("game") or "").strip()
-    if game_key not in WEBAPP_GAME_KEYS:
+    if game_key not in {game[0] for game in _webapp_games()}:
         raise ValueError("unknown game")
     if game_key in WEBAPP_SERVER_GAMES:
         raise ValueError("this game is played on the server")
