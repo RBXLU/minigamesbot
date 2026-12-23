@@ -1294,6 +1294,36 @@ canvas.moto-canvas { touch-action: none; }
 .draw-guess.me span:first-child { text-decoration: underline; }
 .draw-code-input { max-width: 420px; margin: 14px auto 0; display: block; text-align: center; text-transform: uppercase; letter-spacing: 4px; font-weight: 800; }
 
+/* итоги года */
+.year { display: flex; flex-direction: column; min-height: calc(100dvh - 122px); max-width: 480px; margin: 0 auto; padding: 14px 22px 26px; border-radius: 24px; background: var(--tint); color: #14181f; cursor: pointer; user-select: none; -webkit-user-select: none; transition: background .35s var(--ease); }
+.year-wait { margin-top: 80px; }
+.year-bars { display: flex; gap: 4px; }
+.year-bars i { flex: 1; height: 4px; border-radius: 2px; background: rgba(20, 24, 31, .2); transition: background .25s; }
+.year-bars i.on { background: #14181f; }
+.year-slide { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+.year-in > * { animation: year-in .5s var(--ease) both; }
+.year-in > :nth-child(2) { animation-delay: .1s; }
+.year-in > :nth-child(3) { animation-delay: .2s; }
+.year-in > :nth-child(n+4) { animation-delay: .3s; }
+@keyframes year-in { from { opacity: 0; transform: translateY(24px); } }
+.year-big { font: 900 clamp(64px, 25vw, 124px)/.95 var(--font); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.year-big.long { font-size: clamp(44px, 16vw, 80px); }
+.year-label { font-size: 22px; font-weight: 800; overflow-wrap: anywhere; }
+.year-title { font: 900 38px/1.05 var(--font); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.year-icon { font-size: 76px; }
+.year-text { margin: 0; font-size: 18px; line-height: 1.4; font-weight: 600; }
+.year-note { font-size: 13px; font-weight: 600; }
+.year-facts { display: grid; gap: 10px; margin-top: 8px; }
+.year-facts > div { display: flex; align-items: baseline; gap: 10px; padding-top: 10px; border-top: 2px solid rgba(20, 24, 31, .18); font-size: 16px; font-weight: 600; }
+.year-facts b { font-size: 24px; font-weight: 900; }
+.year-actions { display: grid; gap: 10px; margin-top: 12px; }
+.year-actions .btn { margin: 0; background: #14181f; color: #fff; box-shadow: none; }
+.year-actions .btn.secondary { background: rgba(20, 24, 31, .14); color: #14181f; border-color: transparent; }
+.banner.year-banner { background: #f2b84b; border-color: transparent; color: #14181f; cursor: pointer; }
+.banner.year-banner .banner-body span { color: #3b3320; }
+.banner.year-banner .fa-badge { background: rgba(20, 24, 31, .14); color: #14181f; }
+.banner.year-banner .btn { background: #14181f; color: #fff; box-shadow: none; }
+
 /* Новый год: календарь, лавка, рамки */
 .coins.trees { background: linear-gradient(180deg, #123a26, #0b2618); border-color: rgba(90, 210, 140, .35); color: #8ef0b4; }
 .banner.winter { background: linear-gradient(135deg, #0d2340, #123a5c 55%, #1d4a3a); border-color: rgba(140, 200, 255, .35); cursor: pointer; }

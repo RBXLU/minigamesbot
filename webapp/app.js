@@ -406,6 +406,7 @@ const ERRORS = {
   'need players': 'Нужно хотя бы два игрока',
   'bad picture': 'Рисунок не отправился — попробуйте ещё раз',
   'too late': 'Время уже вышло',
+  'no chat': 'Сначала напишите боту, чтобы он мог прислать карточку',
   'not enough trees': 'Ёлочек пока не хватает',
   'calendar closed': 'Календарь сейчас закрыт',
   'unauthorized': 'Откройте приложение из чата с ботом — так мы узнаем, что это вы',
@@ -2182,7 +2183,12 @@ function banner(root, cls, badge, title, text, buttonLabel, onClick) {
 
 function buildBanners(root) {
   if (!PROFILE || !PROFILE.events) return;
-  const { halloween, anniversary, newyear } = PROFILE.events;
+  const { halloween, anniversary, newyear, year } = PROFILE.events;
+  if (year && year.active && PROFILE.games_total) {
+    const box = banner(root, 'year-banner', 'fa:champagne-glasses', `${trText('Итоги')} ${year.year}`,
+      'Сколько сыграли, во что и какой у вас характер', 'Смотреть', () => openYear());
+    box.addEventListener('click', event => { if (!event.target.closest('button')) openYear(); });
+  }
   if (newyear && newyear.active) {
     const box = banner(root, 'winter', 'fa:gift', 'Адвент-календарь',
       newyear.opened_today ? 'На сегодня всё, следующая ячейка завтра' : `${trText('Ячейка')} ${newyear.day} ${trText('ещё закрыта')}`,
@@ -2366,6 +2372,152 @@ function openAdvent() {
 
     load('view');
   });
+}
+
+/* ---------- итоги года ---------- */
+
+const YEAR_TYPES = {
+  arcade: ['gamepad', 'Рекордсмен', 'Вам не нужен соперник, чтобы выложиться: аркады и головоломки забрали больше всего партий.'],
+  luck: ['dice', 'Любимчик удачи', 'Слоты, плинко и ракетка. Вы знаете, что шансы так себе, и всё равно жмёте.'],
+  cards: ['heart', 'Картёжник', 'За карточным столом вас видели чаще, чем где-либо ещё.'],
+  duel: ['khanda', 'Гроза ботов', 'Больше всего партий вы сыграли против бота. Он просит передышку.'],
+  quiz: ['brain', 'Знаток', 'Вопросы и ответы заняли у вас больше партий, чем любые другие игры.'],
+  social: ['users', 'Душа компании', 'Вы чаще всего играли с живыми людьми: дуэли, комнаты и пати.']
+};
+
+function openYear() {
+  if (showLock()) return;
+  openScreen('Итоги', true, root => {
+    root.appendChild(el('div', 'spinner year-wait'));
+    action('year', { op: 'view' }).then(data => {
+      root.innerHTML = '';
+      data.games ? yearSlides(root, data) : yearEmpty(root);
+    }).catch(e => {
+      root.innerHTML = '';
+      hintLine(root, e.message);
+    });
+  });
+}
+
+function yearEmpty(root) {
+  const box = el('div', 'online-lobby');
+  box.appendChild(el('div', 'online-lead', 'Пока нечего подводить'));
+  box.appendChild(el('div', 'hint', 'Сыграйте хотя бы одну партию, и здесь появятся ваши итоги.'));
+  root.appendChild(box);
+  root.appendChild(button('К играм', 'btn wide', goHome));
+}
+
+function yearSlides(root, d) {
+  const num = n => Number(n).toLocaleString('ru-RU');
+  const games = n => plural(n, 'партия', 'партии', 'партий');
+  const line = (slide, text) => slide.appendChild(el('p', 'year-text', text));
+  const big = (slide, value, label) => {
+    slide.appendChild(el('div', 'year-big' + (num(value).length > 5 ? ' long' : ''), num(value)));
+    slide.appendChild(el('div', 'year-label', label));
+  };
+  const facts = (slide, rows) => {
+    const list = el('div', 'year-facts');
+    rows.filter(([value]) => value).forEach(([value, label]) => {
+      const row = el('div');
+      row.appendChild(el('b', null, String(value)));
+      row.appendChild(el('span', null, label));
+      list.appendChild(row);
+    });
+    slide.appendChild(list);
+  };
+  const { pumpkins, cells, level } = d.events;
+  const type = YEAR_TYPES[d.type];
+
+  const slides = [
+    ['#f2b84b', true, s => {
+      s.appendChild(el('div', 'year-label', d.name));
+      s.appendChild(el('div', 'year-big', String(d.year)));
+      line(s, 'Посмотрим, каким он у вас получился.');
+      if (d.year === 2026) s.appendChild(el('div', 'year-note', 'Считаем всё, что вы наиграли с запуска бота'));
+    }],
+    ['#3fbf87', true, s => {
+      big(s, d.games, trText(games(d.games)));
+      if (d.ahead < 50) return line(s, 'Хорошее начало');
+      line(s, `${trText('Больше, чем у')} ${d.ahead}% ${trText('других игроков')}`);
+      line(s, `${trText('Место в общем рейтинге')}: ${num(d.rank)} ${trText('из')} ${num(d.players)}`);
+    }],
+    ['#ff7a6b', d.top.length, s => {
+      s.appendChild(el('div', 'year-label', 'Любимая игра'));
+      s.appendChild(icon(GAME_ICONS[d.top[0].key] || 'gamepad', 'year-icon'));
+      s.appendChild(el('div', 'year-title', d.top[0].title));
+      facts(s, d.top.map(g => [num(g.played), g.title]));
+    }],
+    ['#4ea3f0', d.wins, s => {
+      big(s, d.wins, trText(plural(d.wins, 'победа', 'победы', 'побед')));
+      facts(s, [[d.winrate + '%', 'доля побед'], [num(d.losses), 'поражений'], [num(d.draws), 'ничьих']]);
+    }],
+    ['#21c0c9', d.best_streak > 1, s => {
+      big(s, d.best_streak, `${trText(plural(d.best_streak, 'день', 'дня', 'дней'))} ${trText('подряд')}`);
+      line(s, 'Ваша самая длинная серия');
+      facts(s, [[d.kinds, 'разных игр попробовали'], [`${d.achievements}/${d.achievements_total}`, 'достижений открыто']]);
+    }],
+    ['#ff8fb3', pumpkins || cells || level, s => {
+      s.appendChild(el('div', 'year-title', 'Праздники вы не пропустили'));
+      facts(s, [[pumpkins && num(pumpkins), 'тыкв собрано на Хеллоуин'], [cells, 'ячеек календаря открыто'], [level, 'уровень сезонного пропуска']]);
+    }],
+    ['#8b7bf0', type, s => {
+      s.appendChild(el('div', 'year-label', 'Ваш характер'));
+      s.appendChild(icon(type[0], 'year-icon'));
+      s.appendChild(el('div', 'year-title', type[1]));
+      line(s, type[2]);
+    }],
+    ['#f2b84b', d.all.games > d.games, s => {
+      s.appendChild(el('div', 'year-label', 'А все вместе мы сыграли'));
+      big(s, d.all.games, trText(games(d.all.games)));
+      if (d.all.favorite) line(s, `${trText('Чаще всего выбирали')}: ${d.all.favorite}`);
+    }],
+    ['#3fbf87', true, s => {
+      s.appendChild(el('div', 'year-title', 'Спасибо, что играете с нами'));
+      facts(s, [[num(d.games), games(d.games)], [d.wins && num(d.wins), plural(d.wins, 'победа', 'победы', 'побед')], [d.top[0] && d.top[0].title, 'любимая игра']]);
+      const actions = el('div', 'year-actions');
+      actions.appendChild(button('Карточка в чат', 'btn wide', async () => {
+        try {
+          await action('year', { op: 'card' });
+          haptic('win');
+          toast('Карточка уже в чате с ботом', 2600);
+        } catch (e) { toast(e.message, 2600); }
+      }, 'image'));
+      actions.appendChild(button('Поделиться', 'btn wide secondary', () => {
+        const text = `${trText('Мои итоги года в MiniGames')}: ${num(d.games)} ${trText(games(d.games))}` +
+          (d.top[0] ? `, ${trText('любимая игра')} — ${d.top[0].title}` : '');
+        openLink('https://t.me/share/url?url=' + encodeURIComponent(d.link) + '&text=' + encodeURIComponent(text));
+      }, 'share'));
+      s.appendChild(actions);
+    }]
+  ].filter(slide => slide[1]);
+
+  const stage = el('div', 'year');
+  const bars = el('div', 'year-bars');
+  slides.forEach(() => bars.appendChild(el('i')));
+  const holder = el('div', 'year-slide');
+  stage.appendChild(bars);
+  stage.appendChild(holder);
+  root.appendChild(stage);
+  let at = -1;
+
+  function show(next) {
+    if (next < 0 || next >= slides.length) return;
+    at = next;
+    stage.style.setProperty('--tint', slides[at][0]);
+    [...bars.children].forEach((bar, i) => bar.classList.toggle('on', i <= at));
+    holder.innerHTML = '';
+    slides[at][2](holder);
+    replay(holder, 'year-in');
+    if (at === slides.length - 1) celebrate();
+  }
+  stage.addEventListener('click', event => {
+    if (event.target.closest('button')) return;
+    haptic('tap');
+    const box = stage.getBoundingClientRect();
+    show(at + (event.clientX - box.left < box.width / 3 ? -1 : 1));
+  });
+  bindKeys({ ArrowRight: () => show(at + 1), ArrowLeft: () => show(at - 1) });
+  show(0);
 }
 
 /* ---------- профиль ---------- */
@@ -6281,6 +6433,7 @@ async function boot() {
     const screen = params.get('screen') || (start.startsWith('game_') ? '' : start);
     if (screen === 'idea') openIdea();
     if (screen === 'advent') openAdvent();
+    if (screen === 'year') openYear();
     // t.me/<бот>?startapp=duel_КОД — приглашение в онлайн-партию
     if (start.startsWith('duel_')) openOnline('ttt', start.slice(5));
     if (start.startsWith('draw_')) openDraw(start.slice(5));

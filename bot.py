@@ -1867,6 +1867,7 @@ def _record_game_play(user_id, game_key, display_name=None, session_id=None, tru
         _ensure_profile_fields(rec)
         if display_name:
             rec["display_name"] = str(display_name)[:64]
+        _year_mark(rec)
         rec["last_game"] = game_key
         rec["last_game_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -2878,32 +2879,98 @@ def _games_ranking():
     return _ranking_cache["rows"]
 
 
+YEAR_TYPES = {"solo": "arcade", "luck": "luck", "cards": "cards", "vs_bot": "duel", "quiz": "quiz"}
+YEAR_FIRST = 2026
+
+
+def _year_mark(rec):
+    """Срез счётчиков перед первой партией года: по нему итоги отделяют год от года."""
+    year = date.today().year
+    if year > YEAR_FIRST:
+        rec.setdefault("year_marks", {}).setdefault(str(year), {
+            "games": int(rec.get("games_total", 0) or 0),
+            "stats": {key: dict(row or {}) for key, row in _game_stats(rec).items()},
+        })
+
+
+def _year_counters(rec, year):
+    """(всего партий, счётчики по играм) за год: срез следующего года минус срез этого."""
+    marks = rec.get("year_marks") or {}
+    end = marks.get(str(year + 1)) or {"games": int(rec.get("games_total", 0) or 0), "stats": _game_stats(rec)}
+    start = marks.get(str(year)) or {"games": 0, "stats": {}}
+    stats = {key: {k: int((row or {}).get(k, 0) or 0) - int(start["stats"].get(key, {}).get(k, 0) or 0)
+                   for k in ("played", "wins", "losses", "draws")} for key, row in end["stats"].items()}
+    return end["games"] - start["games"], stats
+
+
+def year_results_active():
+    return ev.is_event_active(ev.YEAR_RESULTS)
+
+
 def _year_stats(uid):
     rec = _ensure_profile_fields(load_user_record(uid))
-    gstats = _game_stats(rec)
-    wins = sum(int((row or {}).get("wins", 0) or 0) for row in gstats.values())
-    losses = sum(int((row or {}).get("losses", 0) or 0) for row in gstats.values())
-    fav_key, fav_count = max(
-        ((key, int((row or {}).get("played", 0) or 0)) for key, row in gstats.items()),
-        key=lambda item: item[1],
-        default=(None, 0),
-    )
-    rows = _games_ranking()
+    year = ev.event_window(ev.YEAR_RESULTS)[0].year
+    games, gstats = _year_counters(rec, year)
+    wins, losses, draws = (sum(row[k] for row in gstats.values()) for k in ("wins", "losses", "draws"))
+    top = sorted(((key, row["played"]) for key, row in gstats.items() if row["played"] > 0), key=lambda x: -x[1])
+    rows = [row for row in _games_ranking() if row[0] > 0]
     rank = next((i for i, (_, u) in enumerate(rows, 1) if u == str(uid)), len(rows) + 1)
     start, _ = ev.event_window(ev.ANNIVERSARY)
+    note = f"итоги {year}" if year_results_active() else f"нам 1 год · {start:%d.%m.%Y}"
     return {
+        "year": year,
         "name": rec.get("display_name") or f"user_{uid}",
-        "games": int(rec.get("games_total", 0) or 0),
+        "games": games,
         "wins": wins,
+        "losses": losses,
+        "draws": draws,
         "winrate": (wins * 100.0 / (wins + losses)) if wins + losses else 0.0,
-        "favorite": get_game_title(uid, fav_key) if fav_key else "—",
-        "favorite_count": fav_count,
+        "top": top,
+        "favorite": get_game_title(uid, top[0][0]) if top else "—",
+        "favorite_count": top[0][1] if top else 0,
         "best_streak": int(rec.get("streak_best", 0) or 0),
         "achievements": sum(1 for key in rec.get("achievements", {}) if key in ACHIEVEMENTS),
         "achievements_total": len(ACHIEVEMENTS),
         "rank": rank,
         "players": max(len(rows), rank),
-        "footer": f"@{INLINE_BOT_USERNAME} · нам 1 год · {start:%d.%m.%Y}",
+        "footer": f"@{INLINE_BOT_USERNAME} · {note}",
+    }
+
+
+def _year_type(top):
+    """Характер игрока — раздел, в который ушло больше всего партий."""
+    sections = {key: YEAR_TYPES[category] for key, _, _, category in WEBAPP_GAMES}
+    played = {}
+    for key, count in top:
+        kind = sections.get(key, "social")
+        played[kind] = played.get(kind, 0) + count
+    return max(played, key=played.get, default=None)
+
+
+def _webapp_year(uid, tg_user, payload):
+    """Итоги года в Mini App: view — цифры для слайдов, card — картинка игроку в чат."""
+    if payload.get("op") == "card":
+        try:
+            send_year_card(uid, uid)
+        except ApiTelegramException:
+            raise ValueError("no chat")
+        return {"sent": True}
+    stats = _year_stats(uid)
+    rec = load_user_record(uid)
+    everyone = read_state_key("global_game_stats", default={}, db_path=DB_FILE) or {}
+    best = max(everyone, key=lambda key: int(everyone[key] or 0), default=None)
+    return {
+        **{key: stats[key] for key in ("year", "name", "games", "wins", "losses", "draws", "best_streak", "achievements",
+                                       "achievements_total", "rank", "players")},
+        "winrate": round(stats["winrate"]),
+        "ahead": round((stats["players"] - stats["rank"]) * 100 / max(1, stats["players"] - 1)),
+        "kinds": len(stats["top"]),
+        "top": [{"key": key, "title": get_game_title(uid, key), "played": count} for key, count in stats["top"][:3]],
+        "type": _year_type(stats["top"]),
+        "events": {"pumpkins": _hw_bucket(rec)["earned"], "cells": len(_ny_bucket(rec)["opened"]),
+                   "level": ev.season_progress(_season_bucket(rec)["xp"])[0]},
+        "all": {"games": sum(int(n or 0) for n in everyone.values()), "favorite": get_game_title(uid, best) if best else None},
+        "link": _referral_link(uid),
     }
 
 
@@ -2917,14 +2984,19 @@ def send_year_card(chat_id, uid):
 
     from io import BytesIO
 
-    png = BytesIO(render_year_card(_year_stats(uid), seed=int(uid)))
+    stats = _year_stats(uid)
+    png = BytesIO(render_year_card(stats, seed=int(uid)))
     png.name = "my_year_minigames.png"
+    results = year_results_active()
     caption = (
-        "🎂 Ваш год в MiniGames!\n"
+        (f"🎄 Ваши итоги {stats['year']} в MiniGames!\n" if results else "🎂 Ваш год в MiniGames!\n") +
         "Перешлите карточку друзьям — пусть попробуют обогнать:\n"
         f"{_referral_link(uid)}"
     )
-    bot.send_photo(chat_id, png, caption=caption)
+    kb = types.InlineKeyboardMarkup()
+    if results:
+        kb.add(types.InlineKeyboardButton("✨ Смотреть итоги", url=f"https://t.me/{INLINE_BOT_USERNAME}?startapp=year"))
+    bot.send_photo(chat_id, png, caption=caption, reply_markup=kb if results else None)
 
 
 @bot.message_handler(commands=["year", "pass", "gift"])
@@ -15819,6 +15891,7 @@ def _webapp_profile(user_id, tg_user=None):
                 "gift_available": anniversary_active() and not _birthday_gift_claimed(rec),
             },
             "newyear": _webapp_newyear_state(rec),
+            "year": {"active": year_results_active(), "year": ev.event_window(ev.YEAR_RESULTS)[0].year},
         },
         "boost": {"count": _boost_paid(rec), "max": BOOST_MAX, "bonus": BOOST_BONUS, "url": _boost_url()},
     }
@@ -16773,6 +16846,7 @@ webapp_server = create_webapp(
         "online": _webapp_online,
         "draw": _webapp_draw,
         "newyear": _webapp_newyear,
+        "year": _webapp_year,
         "boost": _webapp_boost,
         "records": _webapp_records,
         "shop": _webapp_shop,

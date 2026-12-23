@@ -13,6 +13,7 @@ ANNIVERSARY = "anniversary"
 SEASON = "season"
 NEWYEAR = "newyear"
 NEWYEAR_SHOP = "newyear_shop"
+YEAR_RESULTS = "year_results"
 
 _DEFAULT_WINDOWS = {
     # Последний день включительно.
@@ -23,6 +24,7 @@ _DEFAULT_WINDOWS = {
     NEWYEAR: ("2026-12-08", "2027-01-01"),
     # Лавка и обмен ёлочек работают ещё неделю: успеть потратить накопленное
     NEWYEAR_SHOP: ("2026-12-08", "2027-01-07"),
+    YEAR_RESULTS: ("2026-12-23", "2027-01-10"),
 }
 
 # Общая цель ивента: порог тыкв и награда каждому, кто внёс хоть одну.
