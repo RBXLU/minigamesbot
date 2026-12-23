@@ -487,8 +487,6 @@ GAME_DESCRIPTIONS_LANG = {
     },
 }
 
-# Релиз-ноты зависят от даты: годовщина — сюрприз, до 13 ноября кнопка 🆕
-# показывает хеллоуинское обновление, с дня рождения — 2.0.
 WHATS_NEW_RELEASES = {
     "1.2.0": {
         "ru": [
@@ -523,6 +521,38 @@ WHATS_NEW_RELEASES = {
             "📱 Новий Mini App: теплий дизайн, теми з крамниці й салют на перемогу.",
             "💡 Запропонуйте свою гру чи покращення: /idea — найкращі з'являться в боті.",
             "🔘 Кольорові кнопки й зрозуміла допомога: /faq.",
+        ],
+    },
+    "2.2.0": {
+        "ru": [
+            "✨ Итоги года: сколько вы сыграли, любимая игра, победы и ваш характер. Слайды в Mini App "
+            "и карточка для друзей, до 10 января. /year",
+            "🎨 Рисовалка на 2–6 игроков: каждый рисует свою тему 5 минут, остальные угадывают. "
+            "Раздел «Онлайн» в Mini App, друзей зовите по ссылке или коду.",
+            "🥬 Новая игра «Петрик, капусточка!»: кормите Петрика, только пока он на вас смотрит.",
+            "🫣 Прятки снова работают: один прячется, другой ищет.",
+            "🎉 Пати не ломаются, когда группа становится супергруппой.",
+            "🤖 ИИ отвечает быстрее и не обрывает ответ на полуслове.",
+        ],
+        "en": [
+            "✨ Year in review: how much you played, your favourite game, wins and player type. Slides in the Mini App "
+            "and a card for your friends, until Jan 10. /year",
+            "🎨 Draw & Guess for 2–6 players: everyone draws their own topic for 5 minutes, the rest guess. "
+            "Find it under “Online” in the Mini App and invite friends with a link or a code.",
+            "🥬 New game “Petryk, Cabbage!”: feed Petryk only while he is looking at you.",
+            "🫣 Hide and seek works again: one player hides, the other seeks.",
+            "🎉 Parties no longer break when a group becomes a supergroup.",
+            "🤖 The AI answers faster and no longer cuts off mid-sentence.",
+        ],
+        "uk": [
+            "✨ Підсумки року: скільки ви зіграли, улюблена гра, перемоги та ваш характер. Слайди в Mini App "
+            "і картка для друзів, до 10 січня. /year",
+            "🎨 Малювалка на 2–6 гравців: кожен малює свою тему 5 хвилин, решта вгадує. "
+            "Розділ «Онлайн» у Mini App, друзів кличте за посиланням або кодом.",
+            "🥬 Нова гра «Петрику, капусточка!»: годуйте Петрика, лише поки він на вас дивиться.",
+            "🫣 Хованки знову працюють: один ховається, інший шукає.",
+            "🎉 Паті не ламаються, коли група стає супергрупою.",
+            "🤖 ШІ відповідає швидше й не обриває відповідь на півслові.",
         ],
     },
     "2.1.0": {
@@ -615,14 +645,8 @@ WHATS_NEW_RELEASES = {
 }
 
 
-RELEASE_2_1_FROM = date(2026, 12, 1)
-
-
 def _current_release():
-    if date.today() >= RELEASE_2_1_FROM:
-        return "2.1.0", WHATS_NEW_RELEASES["2.1.0"]
-    version = "2.0.0" if ev.is_event_active(ev.ANNIVERSARY) or ev.is_event_finished(ev.ANNIVERSARY) else "1.2.0"
-    return version, WHATS_NEW_RELEASES[version]
+    return "2.2.0", WHATS_NEW_RELEASES["2.2.0"]
 
 # Каждый localized_text() читал состояние целиком, а инлайн-ответ переводит десятки
 # строк — на один запрос набегали секунды до обращения к Telegram.
