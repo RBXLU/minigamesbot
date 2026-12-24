@@ -281,7 +281,7 @@ function toast(text, ms) {
 // Настройки живут на устройстве: звук на телефоне и на компьютере бывает нужен разный.
 // Только язык хранится на сервере — он общий с ботом.
 const SETTINGS_KEY = 'minigames:settings';
-const SETTINGS = Object.assign({ volume: 2, haptics: true, ui: 'classic' }, readStored(SETTINGS_KEY));
+const SETTINGS = Object.assign({ volume: 2, haptics: true, ui: 'classic', winter: true }, readStored(SETTINGS_KEY));
 
 function readStored(key) {
   try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { return {}; }
@@ -428,6 +428,7 @@ function setCoins(profile) {
   if (profile.lang && profile.lang !== I18N.lang) loadLang(profile.lang);
   if (skinChanged) applyLook();
   updatePumpkins();
+  syncWinter();
   syncSubscription(false);
   syncMaintenance(false);
 
@@ -461,6 +462,27 @@ function updatePumpkins() {
   const trees = !!(ny && (ny.active || ny.shop_open));
   treesEl.hidden = !trees;
   if (trees) treesEl.textContent = '🎄 ' + ny.trees;
+}
+
+function isWinter() {
+  const ny = PROFILE && PROFILE.events && PROFILE.events.newyear;
+  return !!(ny && (ny.active || ny.shop_open));
+}
+
+/** Снег, гирлянда и сугробы на вкладках. */
+function syncWinter() {
+  const on = isWinter() && SETTINGS.winter;
+  const layer = document.querySelector('body > .snow');
+  document.body.classList.toggle('winter', on);
+  if (on && !layer) snowLayer(document.body);
+  if (!on && layer) layer.remove();
+}
+
+function newYearLine() {
+  const now = new Date(), left = 32 - now.getDate();
+  if (now.getMonth() === 0) return '🎄 С Новым годом!';
+  if (left === 1) return '🎄 Новый год уже этой ночью!';
+  return '🎄 До Нового года ' + left + ' ' + plural(left, 'день', 'дня', 'дней');
 }
 
 async function report(payload) {
@@ -668,6 +690,7 @@ function buildHome(root) {
     who.appendChild(el('div', 'titles', PROFILE.titles.join(' · ')));
   }
   who.appendChild(el('div', 'sub', streakLine()));
+  if (isWinter()) who.appendChild(el('div', 'ny-line', newYearLine()));
   hero.appendChild(who);
   panel.appendChild(hero);
 
@@ -2259,17 +2282,20 @@ const ADVENT_ORDINAL = ['', 'Первая', 'Вторая', 'Третья', 'Ч�
   'Семнадцатая', 'Восемнадцатая', 'Девятнадцатая', 'Двадцатая', 'Двадцать первая', 'Двадцать вторая',
   'Двадцать третья', 'Двадцать четвёртая', 'Последняя'];
 
-/** Редкий тихий снег за календарём. */
+/** Крупные снежинки ближе и падают быстрее мелких. */
 function snowLayer(root) {
   const layer = el('div', 'snow');
   if (!REDUCED_MOTION) {
-    for (let i = 0; i < 18; i++) {
-      const flake = el('i');
+    for (let i = 0; i < 40; i++) {
+      const near = Math.random(), star = i % 5 === 0;
+      const flake = star ? icon('snowflake') : el('i');
       flake.style.left = Math.random() * 100 + '%';
-      flake.style.width = flake.style.height = (2 + Math.random() * 3) + 'px';
-      flake.style.animationDuration = (10 + Math.random() * 10) + 's';
-      flake.style.animationDelay = (-Math.random() * 20) + 's';
-      flake.style.opacity = 0.25 + Math.random() * 0.4;
+      if (star) flake.style.fontSize = (9 + near * 7) + 'px';
+      else flake.style.width = flake.style.height = (2 + near * 4) + 'px';
+      flake.style.setProperty('--drift', (Math.random() * 80 - 30) + 'px');
+      flake.style.animationDuration = (16 - near * 8) + 's';
+      flake.style.animationDelay = (-Math.random() * 16) + 's';
+      flake.style.opacity = 0.35 + near * 0.45;
       layer.appendChild(flake);
     }
   }
@@ -2279,7 +2305,7 @@ function snowLayer(root) {
 function openAdvent() {
   if (showLock()) return;
   openScreen('Календарь', true, root => {
-    snowLayer(root);
+    if (SETTINGS.winter) snowLayer(root);
     const box = el('div', 'advent');
     root.appendChild(box);
     box.appendChild(el('div', 'hint', 'Секунду…'));
@@ -2701,6 +2727,12 @@ function buildSettings(root) {
   styleField.appendChild(styleHint);
   root.appendChild(styleField);
 
+  if (isWinter()) {
+    root.appendChild(settingRow('snowflake', 'Новогоднее оформление', segmented(
+      [[true, 'Вкл'], [false, 'Выкл']], SETTINGS.winter, value => { set('winter', value); syncWinter(); }),
+      'Снег, гирлянда и сугробы'));
+  }
+
   root.appendChild(settingRow('display', 'Раскладка', segmented(
     [['mobile', 'Телефон'], ['desktop', 'Широкий экран']], currentLayout(),
     value => setLayout(value, true)), 'На широком экране играть можно с клавиатуры'));
@@ -2951,7 +2983,7 @@ function celebrate() {
   const layer = el('div', 'confetti');
   const count = 26;
   for (let i = 0; i < count; i++) {
-    const bit = el('span', null, i % 4 === 0 ? '✨' : emoji);
+    const bit = el('span', null, i % 4 === 0 ? (isWinter() ? '❄️' : '✨') : emoji);
     const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
     const distance = 120 + Math.random() * 140;
     bit.style.setProperty('--dx', Math.cos(angle) * distance + 'px');
