@@ -1318,6 +1318,11 @@ NVMAPI_KEY = os.getenv("NVMAPI_KEY", "").strip()
 NVMAPI_BASE_URL = os.getenv("NVMAPI_BASE_URL", "https://integrate.api.nvidia.com/v1").strip()
 NVMAPI_MODEL = os.getenv("NVMAPI_MODEL", "meta/llama-3.1-8b-instruct").strip()
 NVMAPI_TIMEOUT = float(os.getenv("NVMAPI_TIMEOUT") or "30")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+if GEMINI_API_KEY:
+    NVMAPI_KEY = GEMINI_API_KEY
+    NVMAPI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    NVMAPI_MODEL = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.5-flash-lite"
 _nvmapi_client = None
 _nvmapi_client_lock = threading.Lock()
 
@@ -1333,6 +1338,13 @@ def get_nvmapi_client():
             from openai import OpenAI
             _nvmapi_client = OpenAI(api_key=NVMAPI_KEY, base_url=NVMAPI_BASE_URL, timeout=NVMAPI_TIMEOUT)
     return _nvmapi_client
+
+
+def ai_params(temperature):
+    if GEMINI_API_KEY:
+        return {"reasoning_effort": "minimal"}
+    return {"temperature": temperature, "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+
 
 FREE_DAILY_QUOTA = int(os.getenv("FREE_DAILY_QUOTA") or 10)
 
@@ -6431,9 +6443,8 @@ def ask_ai(prompt: str, user_id: int) -> str:
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": prompt[:2000]}
                 ],
-                temperature=0.7,
                 max_tokens=900,
-                extra_body={"chat_template_kwargs": {"enable_thinking": False}}
+                **ai_params(0.7)
             )
             return chat.choices[0].message.content
         except Exception as e:
@@ -16788,8 +16799,7 @@ def _draw_judge(items):
         return None
     task = [{"theme": " / ".join(theme), "guesses": guesses} for theme, guesses in items]
     chat = client.chat.completions.create(
-        model=NVMAPI_MODEL, temperature=0, max_tokens=400,
-        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
+        model=NVMAPI_MODEL, max_tokens=400, **ai_params(0),
         messages=[{"role": "system", "content": (
             "Ты судья в игре «нарисуй и угадай». Для каждой темы оцени каждую догадку числом 0–100: "
             "100 — то же слово или синоним, 70 — очень близко по смыслу, 40 — связано, 0 — мимо. "
