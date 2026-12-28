@@ -14,7 +14,7 @@ import traceback
 import sys
 from itertools import combinations
 from collections import OrderedDict
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from threading import Thread
 import html
 import json
@@ -52,6 +52,7 @@ from core import business as biz_core
 from core import i18n as i18n_core
 from core import admin_auth
 from core import casino
+from core import ai as ai_core
 from core import online as online_core
 from core import draw as draw_core
 from core import party
@@ -523,6 +524,33 @@ WHATS_NEW_RELEASES = {
             "🔘 Кольорові кнопки й зрозуміла допомога: /faq.",
         ],
     },
+    "2.2.1": {
+        "ru": [
+            "🤖 Новый ИИ-режим: пишите вопрос прямо в чат с ботом, команда не нужна. ИИ помнит разговор. /ai",
+            "📎 Присылайте файлы: фото, альбомы, голосовые, видео, PDF, Word, Excel, PowerPoint и код до 10 МБ.",
+            "⚡ Ответ печатается на глазах, и его можно остановить.",
+            "📊 Таблицы, списки, формулы и код теперь оформлены как положено.",
+            "👥 В группе с ботом напишите /ai и вопрос или ответьте этой командой на сообщение, фото или файл.",
+            "🔄 Под ответом есть кнопки: ещё вариант, короче, подробнее и новый диалог.",
+        ],
+        "en": [
+            "🤖 New AI mode: just type your question in the chat with the bot, no command needed. "
+            "The AI remembers the conversation. /ai",
+            "📎 Send files: photos, albums, voice messages, videos, PDF, Word, Excel, PowerPoint and code up to 10 MB.",
+            "⚡ The answer is typed out as you watch, and you can stop it.",
+            "📊 Tables, lists, formulas and code are now properly formatted.",
+            "👥 In a group with the bot, send /ai and your question, or reply with it to a message, photo or file.",
+            "🔄 Buttons under the answer: another version, shorter, more detail and new chat.",
+        ],
+        "uk": [
+            "🤖 Новий ШІ-режим: пишіть запитання просто в чат із ботом, команда не потрібна. ШІ пам'ятає розмову. /ai",
+            "📎 Надсилайте файли: фото, альбоми, голосові, відео, PDF, Word, Excel, PowerPoint і код до 10 МБ.",
+            "⚡ Відповідь друкується на очах, і її можна зупинити.",
+            "📊 Таблиці, списки, формули й код тепер оформлені як слід.",
+            "👥 У групі з ботом напишіть /ai і запитання або дайте цією командою відповідь на повідомлення, фото чи файл.",
+            "🔄 Під відповіддю є кнопки: ще варіант, коротше, докладніше й новий діалог.",
+        ],
+    },
     "2.2.0": {
         "ru": [
             "✨ Итоги года: сколько вы сыграли, любимая игра, победы и ваш характер. Слайды в Mini App "
@@ -646,7 +674,7 @@ WHATS_NEW_RELEASES = {
 
 
 def _current_release():
-    return "2.2.0", WHATS_NEW_RELEASES["2.2.0"]
+    return "2.2.1", WHATS_NEW_RELEASES["2.2.1"]
 
 # Каждый localized_text() читал состояние целиком, а инлайн-ответ переводит десятки
 # строк — на один запрос набегали секунды до обращения к Telegram.
@@ -1415,14 +1443,6 @@ SUPPORT_ADMIN_IDS_RAW = os.getenv("SUPPORT_ADMIN_IDS", "5782683757")
 SUPPORT_ADMIN_IDS = _parse_int_id_set(SUPPORT_ADMIN_IDS_RAW)
 BOT_ADMIN_IDS_RAW = os.getenv("BOT_ADMIN_IDS", SUPPORT_ADMIN_IDS_RAW)
 BOT_ADMIN_IDS = _parse_int_id_set(BOT_ADMIN_IDS_RAW) | SUPPORT_ADMIN_IDS
-
-AI_MODES = {
-    "chat": "Обычный дружелюбный помощник",
-    "short": "Отвечай максимально кратко, 1–2 предложения",
-    "long": "Отвечай подробно и развернуто",
-    "code": "Ты опытный программист, пиши код и объясняй"
-}
-
 
 def _is_bot_admin(user_id):
     return int(user_id) in BOT_ADMIN_IDS
@@ -3586,6 +3606,7 @@ def _render_help_text(uid):
         "<b>В группе:</b> добавьте бота в группу и напишите /games.\n\n"
         "<b>Полезные команды:</b>\n"
         "/start — главное меню\n"
+        "/ai — ИИ-ассистент\n"
         "/profile — ваш профиль и статистика\n"
         "/shop — магазин: аватары, рамки, темы\n"
         "/event — текущий ивент\n"
@@ -3600,7 +3621,7 @@ def _render_help_text(uid):
         "your friend taps «Join».\n\n"
         "<b>In a group:</b> add the bot to the group and send /games.\n\n"
         "<b>Useful commands:</b>\n"
-        "/start — main menu\n/profile — profile and stats\n/shop — shop\n/event — current event\n"
+        "/start — main menu\n/ai — AI assistant\n/profile — profile and stats\n/shop — shop\n/event — current event\n"
         "/auto — chat automation\n/idea — suggest a game\n/support — contact support",
         "📖 <b>Як користуватися ботом</b>\n\n"
         "<b>Грати самому:</b> натисніть «🎮 Грати» внизу чату — відкриється застосунок з усіма іграми. "
@@ -3609,7 +3630,7 @@ def _render_help_text(uid):
         "друг натисне «Приєднатися».\n\n"
         "<b>У групі:</b> додайте бота в групу й напишіть /games.\n\n"
         "<b>Корисні команди:</b>\n"
-        "/start — головне меню\n/profile — профіль\n/shop — крамниця\n/event — поточний івент\n"
+        "/start — головне меню\n/ai — ШІ-асистент\n/profile — профіль\n/shop — крамниця\n/event — поточний івент\n"
         "/auto — автоматизація чатів\n/idea — запропонувати гру\n/support — підтримка",
     )
 
@@ -4195,20 +4216,21 @@ def has_premium(uid):
     return float(user.get("premium_until") or 0) > time.time()
 
 AI_PENDING_KEEP = 20
-_ai_start_lock = threading.Lock()
+
+
+def _ai_left(uid):
+    """Сколько бесплатных вопросов осталось сегодня; None — без лимита."""
+    if has_premium(uid):
+        return None
+    user = get_user(uid)
+    used = int(user.get("count", 0) or 0) if user.get("date") == date.today().isoformat() else 0
+    return max(0, FREE_DAILY_QUOTA - used)
 
 
 def can_use_ai(uid):
-    user = get_user(uid)
-    if has_premium(uid):
-        return True, None
-    cnt = int(user.get("count", 0) or 0) if user.get("date") == date.today().isoformat() else 0
-    # Ответы в работе тоже считаются: иначе 50 кнопок разом прошли бы при лимите 10
-    pending = user.get("pending") if isinstance(user.get("pending"), dict) else {}
-    inflight = sum(1 for req in pending.values() if isinstance(req, dict) and req.get("status") == "process")
-    if cnt + inflight < FREE_DAILY_QUOTA:
-        return True, None
-    return False, f"⚠️ Лимит {FREE_DAILY_QUOTA} запросов в день. Купите премиум для неограниченного доступа."
+    if _ai_left(uid) == 0:
+        return False, f"⚠️ Лимит {FREE_DAILY_QUOTA} запросов в день. Купите премиум для неограниченного доступа."
+    return True, None
 
 
 def _empty_quests_progress():
@@ -5098,7 +5120,6 @@ user_show_easter_egg = {}
 pm_flappy_games = BoundedGames(previews=False)
 games_2048 = {}
 games_pong = {}
-user_ai_mode = {}
 rps_games = BoundedGames()
 hide_games = BoundedGames()
 hangman_games = BoundedGames()
@@ -6408,55 +6429,442 @@ def _telos_run_command(st, cmd):
         return "История очищена."
     return "Команда не найдена. Введите help."
 
-def ask_ai(prompt: str, user_id: int) -> str:
-    if not prompt.strip():
-        return "⚠️ Напишите вопрос текстом"
-    nvmapi_client = get_nvmapi_client()
-    if not nvmapi_client:
-        return "⚠️ AI временно недоступен: не задан NVMAPI_KEY."
+# ------------------------------- ИИ-режим -------------------------------
 
-    mode = user_ai_mode.get(user_id, "chat")
-    system_prompt = AI_MODES.get(mode, AI_MODES["chat"])
+AI_MODE_TITLES = {"chat": "💬 Обычный", "short": "⚡ Кратко", "long": "🧠 Подробно", "code": "💻 Код"}
+AI_CONTENT = ["text", "photo", "document", "voice", "audio", "video", "video_note", "animation"]
+AI_FILE_ERRORS = {
+    "big": "📎 Слишком большой файл: читаю до 10 МБ.",
+    "type": "📎 Такой файл не прочитать. Подойдут фото, PDF, Word, Excel, PowerPoint, текст, код, голосовые и видео.",
+    "off": "📎 Файлы сейчас недоступны, спросите текстом.",
+}
+AI_ENDINGS = {
+    "stopped": "⏹ Остановлено.",
+    "length": "✂️ Ответ не поместился целиком.",
+    "broken": "⚠️ Связь с ИИ прервалась, ответ неполный.",
+}
+ai_dialogs = ai_core.Dialogs()
+_ai_runs = {}
+_ai_start_lock = threading.Lock()
+_ai_slots = threading.BoundedSemaphore(6)
+_ai_file_slots = threading.Semaphore(2)
+_ai_sent = OrderedDict()
+_ai_albums = {}
 
-    def _is_retryable_ai_error(err: Exception) -> bool:
-        msg = str(err).lower()
-        retry_markers = (
-            "client_responce_parse_failed",
-            "client_response_parse_failed",
-            "timeout",
-            "timed out",
-            "connection",
-            "temporar",
-            "429",
-            "rate limit",
-            "service unavailable",
-            "bad gateway",
-        )
-        return any(marker in msg for marker in retry_markers)
 
-    last_err = None
-    for attempt in range(3):
+def _ai_tr(uid, text):
+    return I18N.text(text, _i18n_lang(uid))
+
+
+def _ai_rich(text):
+    return types.InputRichMessage(markdown=text)
+
+
+def _ai_call(method, *args, **kwargs):
+    """Вызов Telegram, который пережидает лимит на частоту сообщений."""
+    for _ in range(3):
         try:
-            chat = nvmapi_client.chat.completions.create(
-                model=NVMAPI_MODEL,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": prompt[:2000]}
-                ],
-                max_tokens=900,
-                **ai_params(0.7)
-            )
-            return chat.choices[0].message.content
-        except Exception as e:
-            last_err = e
-            LOGGER.warning("AI ERROR attempt %s/3: %r %s", attempt + 1, e, str(getattr(e, "body", "") or "")[:300])
-            if attempt < 2 and _is_retryable_ai_error(e):
-                time.sleep(1.2 + attempt)
-                continue
-            break
+            return method(*args, **kwargs)
+        except ApiTelegramException as e:
+            wait = ((e.result_json or {}).get("parameters") or {}).get("retry_after")
+            if e.error_code != 429 or not wait or wait > 30:
+                raise
+            time.sleep(wait + 0.5)
+    return method(*args, **kwargs)
 
-    LOGGER.error("AI FINAL ERROR: %r", last_err)
-    return "❌ Временная ошибка AI-сервиса. Нажмите «Обновить» или «Получить ответ» ещё раз."
+
+class _AiDraft:
+    """Ответ в личке: черновик печатается на глазах, потом уходит сообщением."""
+    every = 0.7
+
+    def __init__(self, uid, chat_id, thread=None):
+        self.uid, self.chat_id, self.thread = uid, chat_id, thread
+        self.draft_id = random.randint(1, 2 ** 31 - 1)
+
+    def show(self, text):
+        try:
+            bot.send_rich_message_draft(self.chat_id, self.draft_id, _ai_rich(text), message_thread_id=self.thread,
+                                        can_stop=True, keep_on_stop=True)
+        except Exception as e:
+            LOGGER.info("Черновик ИИ не ушёл: %s", e)
+
+    def wait(self, text):
+        self.show(f"<tg-thinking>{_ai_tr(self.uid, text)}</tg-thinking>")
+        return self
+
+    def finish(self, text, failed=False):
+        kb = None if failed else _i18n_object(_ai_answer_kb(), _i18n_lang(self.uid))
+        try:
+            _ai_call(_original_send_rich, self.chat_id, _ai_rich(text), message_thread_id=self.thread, reply_markup=kb)
+        except Exception as e:
+            LOGGER.info("Rich-ответ ИИ не ушёл, отправляю текстом: %s", e)
+            for i in range(0, len(text), 4000):
+                _ai_call(telebot.TeleBot.send_message.__get__(bot), self.chat_id, text[i:i + 4000],
+                         message_thread_id=self.thread)
+
+
+class _AiMessage:
+    """Ответ в группе или чужом чате: одно сообщение, которое дописывается."""
+    every = 2.5
+
+    def __init__(self, uid, head="", kb=None, retry=None, **where):
+        self.uid, self.head, self.kb, self.retry, self.where = uid, head, kb, retry, where
+
+    def _edit(self, text, kb=None):
+        try:
+            _original_edit_text(rich_message=_ai_rich(self.head + text), reply_markup=kb, **self.where)
+        except ApiTelegramException as e:
+            if "message is not modified" not in str(e):
+                raise
+
+    def show(self, text):
+        try:
+            self._edit(text)
+        except Exception as e:
+            LOGGER.info("Ответ ИИ не дописался: %s", e)
+
+    def wait(self, text):
+        self.show(f"💭 *{_ai_tr(self.uid, text)}*")
+        return self
+
+    def finish(self, text, failed=False):
+        kb = _i18n_object(self.retry if failed else self.kb, _i18n_lang(self.uid))
+        try:
+            _ai_call(self._edit, text, kb)
+        except Exception as e:
+            LOGGER.info("Rich-ответ ИИ не ушёл, правлю текстом: %s", e)
+            _ai_call(_original_edit_text, text=text[:4096], reply_markup=kb, **self.where)
+
+
+def _ai_answer_kb():
+    kb = types.InlineKeyboardMarkup()
+    kb.row(types.InlineKeyboardButton("🔄 Ещё вариант", callback_data="aid_again"),
+           types.InlineKeyboardButton("🆕 Новый диалог", callback_data="aid_new"))
+    kb.row(types.InlineKeyboardButton("✂️ Короче", callback_data="aid_short"),
+           types.InlineKeyboardButton("📖 Подробнее", callback_data="aid_long"))
+    return kb
+
+
+def _ai_charge(uid):
+    today = date.today().isoformat()
+    with user_record(uid) as rec:
+        if rec.get("date") != today:
+            rec.update(date=today, count=0)
+        rec["count"] = int(rec.get("count", 0) or 0) + 1
+
+
+def _ai_load(files):
+    """Скачивает файлы из Telegram и готовит их для модели."""
+    if files and not GEMINI_API_KEY:
+        raise ai_core.BadFile("off")
+    if sum(size for _, _, _, size in files) > ai_core.MAX_FILE:
+        raise ai_core.BadFile("big")
+    parts = []
+    for file_id, name, mime, _ in files[:ai_core.MAX_FILES]:
+        parts.append(ai_core.file_part(name, mime, bot.download_file(bot.get_file(file_id).file_path)))
+    return parts
+
+
+def _ai_answer(uid, stop, out, question, files, turns):
+    mode = (load_user_record(uid).get("ai") or {}).get("mode")
+    mode = mode if mode in ai_core.MODES else "chat"
+    client = get_nvmapi_client()
+    messages = ai_core.build(mode, date.today().strftime("%d.%m.%Y"), turns, question, _ai_load(files))
+
+    def open_stream():
+        return client.chat.completions.create(model=NVMAPI_MODEL, messages=messages, stream=True,
+                                              max_tokens=ai_core.MODES[mode][1], **ai_params(0.7))
+    return ai_core.stream(open_stream, stop, lambda text: out.show(ai_core.clean(text)), out.every)
+
+
+def _ai_work(uid, stop, open_out, question, key, files, again, done):
+    out, error = None, "❌ ИИ сейчас не отвечает. Попробуйте через минуту, вопрос не списан."
+    try:
+        out = open_out("Изучаю файл…" if files else "Думаю…")
+        last = ai_dialogs.pop_last(key) if again else None
+        try:
+            with _ai_file_slots if files else nullcontext():
+                answer, reason = _ai_answer(uid, stop, out, question, files, ai_dialogs.turns(key) if key else [])
+        except Exception:
+            if last:
+                ai_dialogs.add(key, last["q"], last["a"], last["files"])
+            raise
+        if not answer:
+            error = "⏹ Остановлено." if reason == "stopped" else "🤷 ИИ не стал отвечать. Попробуйте спросить иначе."
+            raise ValueError(f"пустой ответ: {reason}")
+        ending = AI_ENDINGS.get(reason)
+        answer = ai_core.close_code(answer)
+        out.finish(ai_core.clean(answer) + (f"\n\n*{_ai_tr(uid, ending)}*" if ending else ""))
+        _ai_charge(uid)
+        if key:
+            ai_dialogs.add(key, question, answer, files)
+        if done:
+            done()
+    except Exception as e:
+        if isinstance(e, ai_core.BadFile):
+            error = AI_FILE_ERRORS[str(e)]
+        else:
+            LOGGER.warning("AI ERROR: %r %s", e, str(getattr(e, "body", "") or "")[:300])
+            if files and getattr(e, "status_code", None) == 400:
+                error = AI_FILE_ERRORS["type"]
+        try:
+            if out:
+                out.finish(_ai_tr(uid, error), failed=True)
+        except Exception as e2:
+            log_exception("ai_work", e2, user_id=uid)
+    finally:
+        _ai_runs.pop(uid, None)
+        _ai_slots.release()
+
+
+def _ai_start(uid, question, open_out, key=None, files=(), again=False, done=None):
+    """Запускает ответ в фоне. Возвращает причину отказа или None."""
+    if get_nvmapi_client() is None:
+        return "⚠️ ИИ временно недоступен."
+    with _ai_start_lock:
+        if uid in _ai_runs:
+            return "⏳ Ещё отвечаю на прошлый вопрос."
+        allow, err = can_use_ai(uid)
+        if not allow:
+            return err
+        if not _ai_slots.acquire(blocking=False):
+            return "⏳ Сейчас очень много вопросов. Попробуйте через минуту."
+        stop = _ai_runs[uid] = threading.Event()
+    Thread(target=_ai_work, args=(uid, stop, open_out, question, key, list(files), again, done),
+           daemon=True).start()
+    return None
+
+
+def _ai_files(message):
+    """Файлы сообщения: (file_id, имя, тип, размер)."""
+    if message.photo:
+        photo = message.photo[-1]
+        return [(photo.file_id, "photo.jpg", "image/jpeg", photo.file_size or 0)]
+    for kind, name, mime in (("document", "file", ""), ("voice", "voice.ogg", "audio/ogg"), ("audio", "audio", ""),
+                             ("video", "video.mp4", "video/mp4"), ("video_note", "video.mp4", "video/mp4")):
+        item = getattr(message, kind, None)
+        if item:
+            return [(item.file_id, getattr(item, "file_name", None) or name,
+                     getattr(item, "mime_type", None) or mime, item.file_size or 0)]
+    return []
+
+
+def _ai_question(message):
+    text = message.text or message.caption or ""
+    text = re.sub(rf"^/(?:ai|ask)(?:@\w+)?(?=\s|$)|@{re.escape(INLINE_BOT_USERNAME)}\b", "", text, flags=re.I)
+    return text.strip()
+
+
+def _ai_quote(message):
+    reply = message.reply_to_message
+    if message.quote and message.quote.text:
+        return message.quote.text
+    if not reply:
+        return ""
+    rich = (getattr(reply, "json", None) or {}).get("rich_message") or {}
+    return reply.text or reply.caption or ai_core.rich_text(rich.get("blocks") or [], "\n")
+
+
+def _ai_request(messages):
+    """(вопрос, файлы) из сообщения, альбома или ответа на чужое сообщение."""
+    first = messages[0]
+    question = next(filter(None, map(_ai_question, messages)), "")
+    files = [f for m in messages for f in _ai_files(m)]
+    if not files and first.reply_to_message:
+        files = _ai_files(first.reply_to_message)
+    quote = _ai_quote(first)
+    if not question and first.voice:
+        question = _ai_tr(first.from_user.id, "Ответь на это голосовое сообщение.")
+    elif not question and (files or quote):
+        question = _ai_tr(first.from_user.id, "Расскажи коротко, что здесь главное.")
+    return ai_core.with_quote(question, quote), files
+
+
+def _ai_private(messages):
+    message = messages[0]
+    uid, chat_id = message.from_user.id, message.chat.id
+    if not _guard_user(uid, chat_id=chat_id, action="ai"):
+        return
+    if not (load_user_record(uid).get("ai") or {}).get("seen"):
+        show_ai_menu(message, uid)
+        if not (message.text or message.caption or "").startswith("/"):
+            return
+    question, files = _ai_request(messages)
+    refusal = _ai_start(uid, question, _AiDraft(uid, chat_id, message.message_thread_id).wait, key=uid,
+                        files=files or ai_dialogs.files(uid))
+    if refusal:
+        bot.send_message(chat_id, refusal)
+
+
+def _ai_album_done(group_id):
+    with _ai_start_lock:
+        messages = _ai_albums.pop(group_id, None)
+    if messages:
+        _ai_private(messages)
+
+
+def _ai_free(message):
+    """Личное сообщение, которое не ждёт другой раздел."""
+    uid = message.from_user.id
+    waits = (idea_wait, support_chat_wait, biz_wait, telos_input_wait, system_notify_wait, admin_wait)
+    return (message.chat.type == "private" and not message.via_bot and not (message.text or "").startswith("/")
+            and not any(uid in wait for wait in waits)
+            and time.time() - party_code_wait.get(uid, 0) > PARTY_CODE_WAIT_SECONDS)
+
+
+def ai_private_message(message):
+    """Вопрос к ИИ в личке."""
+    if not message.media_group_id:
+        return _ai_private([message])
+    with _ai_start_lock:
+        album = _ai_albums.setdefault(message.media_group_id, [])
+        album.append(message)
+        if len(album) > 1:
+            return None
+    threading.Timer(1.2, _ai_album_done, (message.media_group_id,)).start()
+
+
+@bot.message_handler(commands=["ai", "ask"], func=lambda m: m.chat.type == "private")
+def ai_command(message):
+    if _ai_question(message) or message.reply_to_message:
+        _ai_private([message])
+    elif _guard_user(message.from_user.id, chat_id=message.chat.id, action="ai"):
+        show_ai_menu(message, message.from_user.id)
+
+
+def _ai_called(message):
+    """В группе к ИИ обращаются командой, упоминанием или ответом на его сообщение."""
+    if message.chat.type not in ("group", "supergroup") or message.via_bot or not message.from_user:
+        return False
+    text = (message.text or message.caption or "").lower()
+    name, reply = "@" + INLINE_BOT_USERNAME.lower(), message.reply_to_message
+    if text.startswith("/"):
+        return bool(re.match(rf"/(ai|ask)({re.escape(name)})?(\s|$)", text))
+    return name in text or bool(reply and (message.chat.id, reply.message_id) in _ai_sent)
+
+
+def _ai_group_out(message, text):
+    uid = message.from_user.id
+    sent = _ai_call(_original_send_rich, message.chat.id, _ai_rich(f"💭 *{_ai_tr(uid, text)}*"),
+                    message_thread_id=message.message_thread_id if message.is_topic_message else None,
+                    reply_parameters=types.ReplyParameters(message.message_id, allow_sending_without_reply=True))
+    _ai_sent[(message.chat.id, sent.message_id)] = True
+    while len(_ai_sent) > 2000:
+        _ai_sent.popitem(last=False)
+    return _AiMessage(uid, chat_id=message.chat.id, message_id=sent.message_id)
+
+
+@bot.message_handler(func=_ai_called, content_types=AI_CONTENT)
+def ai_group_message(message):
+    uid = message.from_user.id
+    if message.from_user.is_bot or not _guard_user(uid, chat_id=message.chat.id, action="ai"):
+        return
+    question, files = _ai_request([message])
+    refusal = "🤖 Напишите вопрос после команды: /ai почему снег белый?\nИли ответьте командой /ai на сообщение, фото или файл."
+    if question:
+        refusal = _ai_start(uid, question, lambda text: _ai_group_out(message, text), key=(message.chat.id, uid), files=files)
+    if refusal:
+        bot.send_message(message.chat.id, refusal, reply_parameters=types.ReplyParameters(message.message_id))
+
+
+@bot.guest_message_handler(func=lambda m: bool(m.from_user) and not m.from_user.is_bot)
+def ai_guest_message(message):
+    """Ответ в чате, где бота нет."""
+    uid = message.from_user.id
+    if _is_user_banned(uid)[0] or not _cooldown_allows(uid, "ai"):
+        return
+
+    def reply(text, kb=None):
+        content = types.InputRichMessageContent(_ai_rich(text))
+        article = types.InlineQueryResultArticle(uuid.uuid4().hex, "AI", content, reply_markup=kb)
+        return _ai_call(bot.answer_guest_query, message.guest_query_id, article).inline_message_id
+
+    question, files = _ai_request([message])
+    if REQUIRED_CHANNEL and not is_user_subscribed(uid):
+        refusal = f"📣 Чтобы спрашивать ИИ, подпишитесь на канал {REQUIRED_CHANNEL}."
+    elif not question:
+        refusal = "🤖 Напишите вопрос рядом с моим именем."
+    else:
+        refusal = _ai_start(uid, question, files=files, open_out=lambda text: _AiMessage(
+            uid, inline_message_id=reply(f"💭 *{_ai_tr(uid, text)}*")))
+    if refusal:
+        reply(_ai_tr(uid, refusal))
+
+
+@bot.stopped_message_generation_handler(func=lambda s: True)
+def ai_stop(stopped):
+    run = _ai_runs.get(stopped.chat.id)
+    if run:
+        run.set()
+
+
+@bot.callback_query_handler(func=lambda c: c.data.startswith("aid_"))
+def ai_dialog_callback(call):
+    uid, op = call.from_user.id, call.data[4:]
+    if call.message is None or call.message.chat.id != uid or not _guard_user(uid, call_id=call.id, action="ai"):
+        return
+    if op == "new":
+        ai_dialogs.clear(uid)
+        bot.answer_callback_query(call.id, "🆕 Начали новый диалог")
+        return
+    turns = ai_dialogs.turns(uid)
+    if not turns:
+        bot.answer_callback_query(call.id, "Этот диалог уже закрыт. Задайте вопрос заново.", show_alert=True)
+        return
+    question = {"short": _ai_tr(uid, "Сократи прошлый ответ до двух-трёх предложений."),
+                "long": _ai_tr(uid, "Раскрой прошлый ответ подробнее, с примерами.")}.get(op, turns[-1]["q"])
+    refusal = _ai_start(uid, question, _AiDraft(uid, uid, call.message.message_thread_id).wait, key=uid,
+                        files=turns[-1]["files"] if op == "again" else (), again=op == "again")
+    bot.answer_callback_query(call.id, refusal, show_alert=bool(refusal))
+
+
+def _ai_menu(uid):
+    mode, left = (load_user_record(uid).get("ai") or {}).get("mode") or "chat", _ai_left(uid)
+    kb = types.InlineKeyboardMarkup(row_width=2)
+    kb.add(*(types.InlineKeyboardButton(("✅ " if key == mode else "") + title, callback_data=f"mode_{key}")
+             for key, title in AI_MODE_TITLES.items()))
+    kb.add(types.InlineKeyboardButton("🆕 Новый диалог", callback_data="aid_new"))
+    return "\n".join((
+        "🤖 ИИ-ассистент",
+        "",
+        "Напишите вопрос прямо в этот чат. Ответ появится по мере готовности, его можно остановить.",
+        "",
+        "Что можно прислать:",
+        "📷 Фото, альбомы, голосовые и видео",
+        "📄 PDF, Word, Excel, PowerPoint, текст и код до 10 МБ",
+        "",
+        "В других чатах:",
+        "В группе с ботом: /ai и вопрос",
+        f"Где бота нет: @{INLINE_BOT_USERNAME} и вопрос",
+        "",
+        "Лимит:",
+        "Премиум: без ограничений" if left is None else f"Осталось сегодня: {left} из {FREE_DAILY_QUOTA}",
+        "",
+        "Вопросы и файлы обрабатывает внешний ИИ-сервис. Не присылайте пароли и документы.",
+    )), kb
+
+
+def show_ai_menu(message, uid):
+    with user_record(uid) as rec:
+        rec.setdefault("ai", {})["seen"] = True
+    text, kb = _ai_menu(uid)
+    send_rich_screen(message.chat.id, uid, text, kb)
+
+
+@bot.message_handler(commands=["mode"], func=lambda m: m.chat.type == "private")
+def set_mode(message):
+    show_ai_menu(message, message.from_user.id)
+
+
+@bot.callback_query_handler(func=lambda c: c.data.startswith("mode_") and c.data[5:] in ai_core.MODES)
+def mode_callback(call):
+    uid, mode = call.from_user.id, call.data[5:]
+    with user_record(uid) as rec:
+        rec.setdefault("ai", {})["mode"] = mode
+    bot.answer_callback_query(call.id, f"✅ Режим выбран: {AI_MODE_TITLES[mode]}")
+    if call.message:
+        edit_rich_screen(call, uid, *_ai_menu(uid))
+
 
 def _user_display_name_from_id(uid):
     try:
@@ -9364,40 +9772,6 @@ def broadcast_open(call):
     except Exception as e:
         log_exception("broadcast_open", e)
 
-@bot.message_handler(commands=["mode"])
-def set_mode(message):
-    kb = types.InlineKeyboardMarkup()
-    kb.add(types.InlineKeyboardButton("💬 Чат", callback_data="mode_chat"))
-    kb.add(types.InlineKeyboardButton("⚡ Кратко", callback_data="mode_short"))
-    kb.add(types.InlineKeyboardButton("🧠 Подробно", callback_data="mode_long"))
-    kb.add(types.InlineKeyboardButton("💻 Код", callback_data="mode_code"))
-
-    bot.send_message(
-        message.chat.id,
-        "🎛 Выберите режим ответа AI:",
-        reply_markup=kb
-    )
-
-@bot.callback_query_handler(func=lambda c: c.data.startswith("mode_"))
-def mode_callback(call):
-    try:
-        uid = call.from_user.id
-        mode = call.data.split("_")[1]
-        user_ai_mode[uid] = mode
-        
-        mode_names = {
-            "chat": "💬 Чат",
-            "short": "⚡ Кратко",
-            "long": "🧠 Подробно",
-            "code": "💻 Код"
-        }
-        
-        bot.answer_callback_query(call.id, f"✅ Режим выбран: {mode_names.get(mode, mode)}")
-        bot.edit_message_text(f"✅ Выбран режим: {mode_names.get(mode, mode)}", inline_message_id=call.inline_message_id)
-    except Exception as e:
-        log_exception("mode_callback", e)
-        bot.answer_callback_query(call.id, "Ошибка")
-
 @bot.message_handler(commands=["anim"])
 def toggle_anim(message):
     uid = message.from_user.id
@@ -10300,31 +10674,9 @@ def play(message):
     bot.send_message(message.chat.id, f"Чтобы играть — используй инлайн через @{INLINE_BOT_USERNAME} в любом чате!")
 
 
-def _ai_prompt_status_text(status):
-    mapping = {
-        "wait": "⏳ ожидание..",
-        "process": "⏳ ответ генерируется..",
-        "done": "✅ готово",
-    }
-    return mapping.get(status, "⏳ ожидание..")
-
-
-def _ai_prompt_message(question, status, answer=None):
-    text = (
-        f"💬 Вопрос:\n{str(question or '').strip()}\n\n"
-        f"Статус: {_ai_prompt_status_text(status)}"
-    )
-    if status == "done":
-        text += "\n\n🤖 Ответ:\n" + str(answer or "")
-    return text
-
-
 def _ai_prompt_kb(uid, rid):
     kb = types.InlineKeyboardMarkup()
-    kb.row(
-        types.InlineKeyboardButton("📩 Получить ответ", callback_data=f"ai_{uid}_{rid}"),
-        types.InlineKeyboardButton("🔄 Обновить", callback_data=f"ai_refresh_{uid}_{rid}"),
-    )
+    kb.add(types.InlineKeyboardButton("📩 Получить ответ", callback_data=f"ai_{uid}_{rid}"))
     return kb
 
 
@@ -10403,17 +10755,17 @@ def ai_inline(query):
     req_id = uuid.uuid4().hex
     with user_record(uid) as rec:
         pending = rec["pending"] = rec.get("pending") if isinstance(rec.get("pending"), dict) else {}
-        pending[req_id] = {"q": text, "a": None, "status": "wait"}
+        pending[req_id] = {"q": text}
         # Инлайн-запрос приходит на каждую набранную букву — храним только последние
         for stale in list(pending)[:-AI_PENDING_KEEP]:
-            if pending[stale].get("status") != "process":
-                pending.pop(stale, None)
+            pending.pop(stale, None)
 
     result = types.InlineQueryResultArticle(
         id=req_id,
-        title=localized_text(uid, "🤖 Спросить ChatGPT", "🤖 Ask ChatGPT", "🤖 Запитати ChatGPT"),
+        title=localized_text(uid, "🤖 Спросить ИИ", "🤖 Ask AI", "🤖 Запитати ШІ"),
         description=text[:60],
-        input_message_content=types.InputTextMessageContent(_ai_prompt_message(text, "wait")),
+        input_message_content=types.InputRichMessageContent(_ai_rich(
+            f"{ai_core.quote(text)}\n\n*{_ai_tr(uid, 'Нажмите кнопку, и ИИ ответит здесь.')}*")),
         reply_markup=_ai_prompt_kb(uid, req_id)
     )
 
@@ -11263,138 +11615,42 @@ def hide_guess(call):
     _hide_render(call, game, gid, f"❌ Мимо!\n🔁 Осталось попыток: {game['attempts']}")
     bot.answer_callback_query(call.id)
 
+def _ai_inline_start(uid, rid, where):
+    """Отвечает прямо в сообщении, отправленном через инлайн. Возвращает причину отказа или None."""
+    req = (load_user_record(uid).get("pending") or {}).get(rid)
+    if not req:
+        return "Запрос устарел"
+    if req.get("a"):
+        _AiMessage(uid, **where).finish(req["a"])
+        return None
+
+    def done():
+        with user_record(uid) as rec:
+            (rec.get("pending") or {}).pop(rid, None)
+
+    more = types.InlineKeyboardMarkup()
+    more.add(types.InlineKeyboardButton("💬 Задать свой вопрос", switch_inline_query_current_chat=""))
+    out = _AiMessage(uid, head=ai_core.quote(req["q"]) + "\n\n", kb=more, retry=_ai_prompt_kb(uid, rid), **where)
+    return _ai_start(uid, req["q"], out.wait, done=done)
+
+
+@bot.chosen_inline_handler(func=lambda r: bool(r.inline_message_id))
+def ai_chosen_inline(result):
+    uid = result.from_user.id
+    if result.result_id in (load_user_record(uid).get("pending") or {}):
+        _ai_inline_start(uid, result.result_id, {"inline_message_id": result.inline_message_id})
+
+
 @bot.callback_query_handler(func=lambda c: c.data.startswith("ai_"))
 def ai_callback(call):
-    try:
-        parts = call.data.split("_")
-        action = "get"
-        if len(parts) == 4 and parts[1] == "refresh":
-            _, _, uid, rid = parts
-            action = "refresh"
-        elif len(parts) == 3:
-            _, uid, rid = parts
-        else:
-            bot.answer_callback_query(call.id, "Неверные данные")
-            return
-
-        uid = int(uid)
-        if call.from_user.id != uid:
-            bot.answer_callback_query(call.id, "Это не ваш запрос")
-            return
-
-        user = load_user_record(uid)
-        if not user:
-            bot.answer_callback_query(call.id, "Данные пользователя не найдены")
-            return
-
-        req = (user.get("pending") or {}).get(rid)
-        if not req:
-            bot.answer_callback_query(call.id, "Запрос устарел")
-            return
-        status = str(req.get("status", "wait")).strip().lower()
-        if status not in ("wait", "process", "done"):
-            status = "wait"
-
-        if action == "refresh":
-            if status == "done":
-                safe_edit_message(call, _ai_prompt_message(req.get("q"), "done", req.get("a")), reply_markup=_ai_prompt_kb(uid, rid))
-                bot.answer_callback_query(call.id, "✅ Ответ готов")
-            elif status == "process":
-                safe_edit_message(call, _ai_prompt_message(req.get("q"), "process"), reply_markup=_ai_prompt_kb(uid, rid))
-                bot.answer_callback_query(call.id, "⏳ Ответ ещё генерируется…")
-            else:
-                safe_edit_message(call, _ai_prompt_message(req.get("q"), "wait"), reply_markup=_ai_prompt_kb(uid, rid))
-                bot.answer_callback_query(call.id, "⏳ Ожидание запуска")
-            return
-
-        if status == "wait":
-            with _ai_start_lock:
-                allow, err = can_use_ai(uid)
-                if not allow:
-                    bot.answer_callback_query(call.id, err, show_alert=True)
-                    return
-                with user_record(uid) as rec:
-                    live = (rec.get("pending") or {}).get(rid)
-                    if not live or live.get("status") not in (None, "wait"):
-                        bot.answer_callback_query(call.id, "⏳ Ответ уже готовится")
-                        return
-                    live["status"] = "process"
-                    live["started_at"] = int(time.time())
-
-            def work():
-                try:
-                    answer = ask_ai(req["q"], uid)
-                    with user_record(uid) as u2:
-                        req2 = (u2.get("pending") or {}).get(rid)
-                        if req2 is None or req2.get("status") != "process":
-                            return
-                        # списываем лимит только после фактического получения ответа
-                        today = date.today().isoformat()
-                        if u2.get("date") != today:
-                            u2["date"] = today
-                            u2["count"] = 0
-                        if u2.get("daily_date") != today:
-                            u2["daily_date"] = today
-                            u2["daily_count"] = 0
-                        u2["count"] = int(u2.get("count", 0) or 0) + 1
-                        u2["daily_count"] = int(u2.get("daily_count", 0) or 0) + 1
-                        req2["a"] = answer
-                        req2["status"] = "done"
-                except Exception:
-                    with user_record(uid) as u3:
-                        req3 = (u3.get("pending") or {}).get(rid)
-                        if req3 is not None:
-                            req3["a"] = "❌ Временная ошибка AI-сервиса. Нажмите «Обновить» или «Получить ответ» ещё раз."
-                            req3["status"] = "done"
-
-            Thread(target=work, daemon=True).start()
-            safe_edit_message(call, _ai_prompt_message(req.get("q"), "process"), reply_markup=_ai_prompt_kb(uid, rid))
-            bot.answer_callback_query(call.id, "⏳ Готовлю ответ…")
-            return
-
-        if status == "process":
-            started_at = int(req.get("started_at", 0) or 0)
-            if started_at and (int(time.time()) - started_at) > 180:
-                req["status"] = "done"
-                req["a"] = "❌ Ответ не был получен вовремя (таймаут 3 минуты). Нажмите «Получить ответ» ещё раз."
-                with user_record(uid) as rec:
-                    live = (rec.get("pending") or {}).get(rid)
-                    if live is not None and live.get("status") == "process":
-                        live.update(status="done", a=req["a"])
-                safe_edit_message(call, _ai_prompt_message(req.get("q"), "done", req.get("a")), reply_markup=_ai_prompt_kb(uid, rid))
-                bot.answer_callback_query(call.id, "⌛ Таймаут запроса")
-                return
-            safe_edit_message(call, _ai_prompt_message(req.get("q"), "process"), reply_markup=_ai_prompt_kb(uid, rid))
-            bot.answer_callback_query(call.id, "⏳ Ответ ещё генерируется…")
-            return
-
-        if status == "done":
-            answer = req["a"]
-            safe_edit_message(call, _ai_prompt_message(req.get("q"), "done", answer), reply_markup=_ai_prompt_kb(uid, rid))
-            bot.answer_callback_query(call.id, "✅ Ответ готов!")
-            return
-
-    except Exception as e:
-        log_exception("ai_callback", e)
-        bot.answer_callback_query(call.id, "Ошибка при получении ответа")
-
-def _ttt_win_line(board, symbol):
-    for a, b, c in TTT_WIN_PATTERNS:
-        if board[a] == board[b] == board[c] == symbol:
-            return (a, b, c)
-    return None
-
-
-def _ttt_restart_kb(gid):
-    kb = types.InlineKeyboardMarkup()
-    kb.add(types.InlineKeyboardButton("🔁 Сыграть ещё", callback_data=f"ttt_restart_{gid}"))
-    return kb
-
-
-def _ttt_show_board(call, gid, game, prefix="", finished=False, highlight=()):
-    text = prefix + ttt_render_header(game, finished=finished) + ttt_render_board(game["board"], highlight)
-    kb = _ttt_restart_kb(gid) if finished else ttt_build_keyboard(gid, game["board"])
-    bot.edit_message_text(text, inline_message_id=call.inline_message_id, reply_markup=kb)
+    uid, rid = call.data.split("_")[-2:]
+    if call.from_user.id != int(uid):
+        bot.answer_callback_query(call.id, "Это не ваш запрос")
+        return
+    where = ({"inline_message_id": call.inline_message_id} if call.inline_message_id
+             else {"chat_id": call.message.chat.id, "message_id": call.message.message_id})
+    refusal = _ai_inline_start(int(uid), rid, where)
+    bot.answer_callback_query(call.id, refusal, show_alert=bool(refusal))
 
 
 @bot.callback_query_handler(func=lambda c: c.data.startswith("ttt_join_"))
@@ -17444,24 +17700,6 @@ def show_profile(message, uid):
     """Show user profile in their language"""
     send_rich_screen(message.chat.id, uid, _render_profile_text(uid), is_html=False)
 
-def show_ai_menu(message, uid):
-    bot.send_message(
-        message.chat.id,
-        localized_text(
-            uid,
-            "🤖 AI-ассистент\n\nИспользуйте inline-режим: "
-            f"<code>@{INLINE_BOT_USERNAME} ваш вопрос</code>\n"
-            "После отправки нажмите «Получить ответ».",
-            "🤖 AI assistant\n\nUse inline mode: "
-            f"<code>@{INLINE_BOT_USERNAME} your question</code>\n"
-            "Then press “Get answer”.",
-            "🤖 AI-асистент\n\nВикористовуйте inline-режим: "
-            f"<code>@{INLINE_BOT_USERNAME} ваше запитання</code>\n"
-            "Після відправки натисніть «Отримати відповідь».",
-        ),
-        parse_mode="HTML"
-    )
-
 def show_shop(message, uid):
     _open_user_shop(message.chat.id, uid)
 
@@ -17774,7 +18012,7 @@ _i18n_process_updates = bot.process_new_updates
 def _process_updates_with_language(updates):
     # Язык из Telegram запоминаем до фильтров обработчиков: они уже зовут localized_text
     for update in updates:
-        for kind in ("message", "callback_query", "inline_query", "chosen_inline_result", "business_message"):
+        for kind in ("message", "callback_query", "inline_query", "chosen_inline_result", "business_message", "guest_message"):
             obj = getattr(update, kind, None)
             if obj is not None:
                 uid = _i18n_remember(obj)
@@ -17874,6 +18112,8 @@ def edit_rich_screen(call, uid, text, kb=None, is_html=True):
 
 _original_send_rich = bot.send_rich_message
 _original_edit_text = telebot.TeleBot.edit_message_text.__get__(bot)
+
+bot.register_message_handler(ai_private_message, content_types=AI_CONTENT, func=_ai_free)
 
 
 if __name__ == "__main__":
