@@ -94,8 +94,9 @@ function trText(text) {
 /** Переводит текстовый узел; повторный вызов на нашем же переводе ничего не делает. */
 function trNode(node) {
   const current = node.nodeValue;
-  if (node.__tr === current) return;
-  if (node.__tr === undefined || current !== node.__tr) node.__ru = current;
+  if (node.__tr === current && node.__lang === I18N.lang) return;
+  if (current !== node.__tr) node.__ru = current;
+  node.__lang = I18N.lang;
   const out = trText(node.__ru);
   node.__tr = out;
   if (out !== current) node.nodeValue = out;
@@ -216,18 +217,6 @@ function el(tag, className, text) {
   return node;
 }
 
-function ripple(event, node) {
-  if (REDUCED_MOTION) return;
-  const rect = node.getBoundingClientRect();
-  const size = Math.max(rect.width, rect.height);
-  const wave = el('span', 'ripple');
-  wave.style.width = wave.style.height = size + 'px';
-  wave.style.left = ((event.clientX || rect.left + rect.width / 2) - rect.left - size / 2) + 'px';
-  wave.style.top = ((event.clientY || rect.top + rect.height / 2) - rect.top - size / 2) + 'px';
-  node.appendChild(wave);
-  setTimeout(() => wave.remove(), 600);
-}
-
 /** Иконка Font Awesome: icon('rocket') → <i class="fa-solid fa-rocket">. */
 function icon(name, className) {
   const node = el('i', 'fa-solid fa-' + name + (className ? ' ' + className : ''));
@@ -235,17 +224,9 @@ function icon(name, className) {
   return node;
 }
 
-/** Подпись с иконкой слева; заменяет всё содержимое узла. */
-function setLabel(node, iconName, text) {
-  node.replaceChildren(...(iconName ? [icon(iconName), document.createTextNode(' ' + text)] : [text]));
-  return node;
-}
-
-function button(label, className, onClick, iconName) {
+function button(label, className, onClick) {
   const b = el('button', className || 'btn', label);
-  if (iconName) setLabel(b, iconName, label);
   b.addEventListener('click', event => {
-    ripple(event, b);
     haptic('tap');
     onClick(event);
   });
@@ -258,14 +239,6 @@ function replay(node, className) {
   node.classList.remove(className);
   void node.offsetWidth;
   node.classList.add(className);
-}
-
-/** Плитки и клетки появляются волной, а не все разом. */
-function stagger(nodes, step) {
-  if (REDUCED_MOTION) return;
-  Array.from(nodes).forEach((node, i) => {
-    node.style.animationDelay = Math.min(i * (step || 22), 400) + 'ms';
-  });
 }
 
 function toast(text, ms) {
@@ -413,11 +386,11 @@ const ERRORS = {
   'no active hand': 'Эта раздача уже закончилась',
   'not for sale': 'Этот предмет не продаётся',
   'not owned': 'Сначала купите предмет',
-  'maintenance': '🛠 Идут технические работы — новые партии ненадолго на паузе',
-  'subscribe': '📣 Сначала подпишитесь на канал — это бесплатно'
+  'maintenance': 'Идут технические работы — новые партии ненадолго на паузе',
+  'subscribe': 'Сначала подпишитесь на канал — это бесплатно'
 };
-const IDEA_KINDS = { game: '🎮 Новая игра', update: '✨ Улучшение' };
-const IDEA_STATUS = { new: '🆕 читаем', accepted: '✅ в работе', declined: '💤 отложена' };
+const IDEA_KINDS = { game: 'Новая игра', update: 'Улучшение' };
+const IDEA_STATUS = { new: 'читаем', accepted: 'в работе', declined: 'отложена' };
 
 /** Плавно докручивает число монет и подсвечивает прибыль/убыль. */
 function setCoins(profile) {
@@ -428,6 +401,7 @@ function setCoins(profile) {
   if (profile.lang && profile.lang !== I18N.lang) loadLang(profile.lang);
   if (skinChanged) applyLook();
   updatePumpkins();
+  tabsEl.querySelector('[data-tab=season]').classList.toggle('dot', !!(profile.season && profile.season.claimable));
   syncWinter();
   syncSubscription(false);
   syncMaintenance(false);
@@ -480,9 +454,9 @@ function syncWinter() {
 
 function newYearLine() {
   const now = new Date(), left = 32 - now.getDate();
-  if (now.getMonth() === 0) return '🎄 С Новым годом!';
-  if (left === 1) return '🎄 Новый год уже этой ночью!';
-  return '🎄 До Нового года ' + left + ' ' + plural(left, 'день', 'дня', 'дней');
+  if (now.getMonth() === 0) return 'С Новым годом!';
+  if (left === 1) return 'Новый год уже этой ночью';
+  return 'До Нового года ' + left + ' ' + plural(left, 'день', 'дня', 'дней');
 }
 
 async function report(payload) {
@@ -491,7 +465,7 @@ async function report(payload) {
     setCoins(profile);
     if (profile.new_record) {
       haptic('win');
-      toast('🏆 Новый рекорд!', 2200);
+      toast('Новый рекорд!', 2200);
     }
   } catch (e) {
     toast('Не получилось сохранить результат — проверьте интернет', 2600);
@@ -507,11 +481,11 @@ function openScreen(title, showBack, builder) {
   currentCleanup = null;
   screenEl.innerHTML = '';
   titleEl.textContent = title;
-  replay(titleEl, 'slide-in');
   inGame = showBack;
   const showTabs = !showBack && !maintenanceShown && !subscribeShown;
   backEl.hidden = !showBack;
   tabsEl.hidden = !showTabs;
+  settingsBtnEl.hidden = false;
   document.body.classList.toggle('with-tabs', showTabs);
   if (tg && tg.BackButton) showBack ? tg.BackButton.show() : tg.BackButton.hide();
   replay(screenEl, 'swap');
@@ -589,17 +563,11 @@ backEl.addEventListener('click', goHome);
 
 /* ---------- главный экран ---------- */
 
-const CATEGORY_TITLES = {
-  solo: ['Поиграть в одиночку', 'Головоломки и аркады — в своём темпе'],
-  luck: ['Испытать удачу', 'Ставите монеты — и смотрите, повезёт ли'],
-  cards: ['За карточным столом', 'Бот уже тасует колоду'],
-  vs_bot: ['Сразиться с ботом', 'Он старается, но иногда поддаётся'],
-  quiz: ['Проверить смекалку', 'Вопросы на эрудицию и сообразительность']
-};
-// У каждой категории свой цвет — плитки не сливаются в одну стену
-const CATEGORY_TINT = {
-  solo: '#3fbf87', luck: '#f2b84b', cards: '#ff7a6b', vs_bot: '#8b7bf0', quiz: '#4ea3f0', chat: '#ff8fb3', online: '#21c0c9'
-};
+const HOME_SECTIONS = [
+  ['Для одного', ['solo', 'quiz']],
+  ['На монеты', ['luck', 'cards']],
+  ['Против бота', ['vs_bot']]
+];
 
 /** Склонение: plural(5, 'партия', 'партии', 'партий') → «партий». */
 function plural(n, one, few, many) {
@@ -609,55 +577,32 @@ function plural(n, one, few, many) {
   return many;
 }
 
-function greeting() {
-  const hour = new Date().getHours();
-  if (hour < 5) return 'Доброй ночи';
-  if (hour < 12) return 'Доброе утро';
-  if (hour < 18) return 'Добрый день';
-  return 'Добрый вечер';
-}
-
-function firstName() {
-  const fromTg = tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.first_name;
-  const name = (PROFILE && PROFILE.name) || fromTg || '';
-  return String(name).trim().split(/\s+/)[0] || '';
-}
-
-function streakLine() {
-  if (!PROFILE) return 'Откройте приложение из чата с ботом — и мы запомним ваш прогресс';
-  const streak = PROFILE.streak;
-  if (!streak) return 'Сыграйте партию — и начнётся ваша серия дней';
-  if (streak === 1) return 'Сегодня вы уже играли — заходите завтра, чтобы продлить серию';
-  return 'Вы с нами ' + streak + ' ' + plural(streak, 'день', 'дня', 'дней') + ' подряд — так держать!';
-}
-
 function sectionTitle(root, title, sub) {
   root.appendChild(el('div', 'section-title', title));
   if (sub) root.appendChild(el('div', 'section-sub', sub));
 }
 
-// Иконки игр вместо эмодзи с сервера; игра без иконки остаётся со своим эмодзи
-const GAME_ICONS = {
-  g2048: 'table-cells', tetris: 'shapes', snake: 'worm', flappy: 'dove', wordle: 'spell-check',
-  hangman: 'font', minesweeper: 'bomb', guess: 'bullseye', reaction: 'bolt', slot: 'dice',
-  plinko: 'circle-dot', synth: 'atom', rocket: 'rocket', roulette: 'gun', coin: 'coins',
-  blackjack: 'heart', poker: 'clover', rps: 'hand-scissors', ttt: 'xmark', pong: 'table-tennis-paddle-ball',
-  combogame: 'khanda', quizgame: 'brain', millionaire: 'sack-dollar', bship: 'ship', chess: 'chess-knight',
-  mafia: 'masks-theater', wordgame: 'comments', iduel: 'hand-fist', tower: 'layer-group',
-  rings: 'ring', blocks: 'cubes', draw: 'palette', checkers: 'chess-board', moto: 'motorcycle', petrik: 'carrot'
-};
-
-function gameTile(key, emoji, name, category, extra) {
+function gameTile(key, emoji, name, note, onClick) {
   const tile = el('button', 'tile');
-  tile.style.setProperty('--tint', CATEGORY_TINT[category] || CATEGORY_TINT.solo);
-  const badge = el('span', 'emoji');
-  badge.appendChild(GAME_ICONS[key] ? icon(GAME_ICONS[key]) : document.createTextNode(emoji));
-  tile.appendChild(badge);
-  const label = el('span');
-  label.appendChild(document.createTextNode(name));
-  if (extra) label.appendChild(extra);
-  tile.appendChild(label);
+  tile.append(cover(key, emoji), el('span', 'tile-name', name));
+  if (note) tile.appendChild(el('span', 'tile-note', note));
+  tile.addEventListener('click', () => { haptic('tap'); onClick(); });
   return tile;
+}
+
+function gameGrid(root, title, sub, tiles) {
+  sectionTitle(root, title, sub);
+  const grid = el('div', 'grid');
+  grid.append(...tiles);
+  root.appendChild(grid);
+}
+
+function gameNote(key) {
+  if (CFG.until[key]) return `${trText('до')} ${CFG.until[key]}`;
+  const best = PROFILE && PROFILE.records[key];
+  if (best) return `${trText('рекорд')} ${best}`;
+  const played = PROFILE && PROFILE.game_stats[key] ? PROFILE.game_stats[key].played : 0;
+  return played ? played + ' ' + plural(played, 'партия', 'партии', 'партий') : '';
 }
 
 function progressBar(label, value, total, good) {
@@ -678,103 +623,22 @@ function progressBar(label, value, total, good) {
 }
 
 function buildHome(root) {
-  const panel = el('div', 'panel');
+  const tile = ([key, name, emoji]) => gameTile(key, emoji, name, gameNote(key), () => openGame(key, name));
+  const plays = key => (PROFILE && PROFILE.game_stats[key] ? PROFILE.game_stats[key].played : 0);
+  const often = CFG.games.filter(game => plays(game[0])).sort((a, b) => plays(b[0]) - plays(a[0])).slice(0, 4);
 
-  const hero = el('div', 'hero');
-  hero.appendChild(avatarNode());
-  const who = el('div', 'who');
-  const hello = el('div', 'name', greeting() + (firstName() ? ', ' + firstName() : '') + ' ');
-  hello.appendChild(el('span', 'wave', '👋'));
-  who.appendChild(hello);
-  if (PROFILE && PROFILE.titles && PROFILE.titles.length) {
-    who.appendChild(el('div', 'titles', PROFILE.titles.join(' · ')));
-  }
-  who.appendChild(el('div', 'sub', streakLine()));
-  if (isWinter()) who.appendChild(el('div', 'ny-line', newYearLine()));
-  hero.appendChild(who);
-  panel.appendChild(hero);
+  buildEvents(root);
+  if (often.length > 1) gameGrid(root, 'Часто играете', '', often.map(tile));
+  HOME_SECTIONS.forEach(([title, categories]) =>
+    gameGrid(root, title, '', CFG.games.filter(game => categories.includes(game[3])).map(tile)));
+  gameGrid(root, 'Онлайн', '', ONLINE_GAMES.map(([key, name, emoji]) => gameTile(key, emoji, name, '', () => openOnline(key)))
+    .concat(gameTile('draw', '🎨', 'Рисовалка', '', () => openDraw())));
+  gameGrid(root, 'С друзьями в чате', 'Бот отправит приглашение в чат, который вы выберете',
+    CFG.chat_only.map(([key, name, emoji, query]) => gameTile(key, emoji, name, '', () => openChatGame(name, query))));
 
-  const stats = el('div', 'stat-row');
-  const games = PROFILE ? PROFILE.games_total : 0;
-  const coins = PROFILE ? PROFILE.coins : 0;
-  const streak = PROFILE ? PROFILE.streak : 0;
-  const values = [
-    [PROFILE ? games : '—', plural(games, 'партия', 'партии', 'партий')],
-    [PROFILE ? coins : '—', plural(coins, 'монета', 'монеты', 'монет')],
-    [PROFILE ? streak : '—', plural(streak, 'день', 'дня', 'дней') + ' подряд'],
-    [PROFILE ? PROFILE.achievements + '/' + PROFILE.achievements_total : '—', 'наград']
-  ];
-  values.forEach(([value, label]) => {
-    const box = el('div', 'stat');
-    box.appendChild(el('b', null, String(value)));
-    box.appendChild(el('span', null, label));
-    stats.appendChild(box);
-  });
-  stagger(stats.children, 60);
-  panel.appendChild(stats);
-
-  if (PROFILE) {
-    const bars = el('div', 'bars');
-    if (PROFILE.achievements_total) {
-      bars.appendChild(progressBar('Достижения', PROFILE.achievements, PROFILE.achievements_total));
-    }
-    if (PROFILE.quests_total) {
-      bars.appendChild(progressBar('Квесты', PROFILE.quests_done, PROFILE.quests_total, true));
-    }
-    if (bars.children.length) panel.appendChild(bars);
-  }
-
-  root.appendChild(panel);
-  maintenanceAdminBanner(root);
-  buildBanners(root);
-
-  const byCategory = {};
-  CFG.games.forEach(([key, name, emoji, category]) => {
-    (byCategory[category] = byCategory[category] || []).push([key, name, emoji]);
-  });
-
-  Object.keys(CATEGORY_TITLES).forEach(category => {
-    const items = byCategory[category];
-    if (!items) return;
-    sectionTitle(root, CATEGORY_TITLES[category][0], CATEGORY_TITLES[category][1]);
-    const grid = el('div', 'grid');
-    items.forEach(([key, name, emoji]) => {
-      const played = PROFILE && PROFILE.game_stats[key] ? PROFILE.game_stats[key].played : 0;
-      const best = PROFILE && PROFILE.records ? PROFILE.records[key] : null;
-      const note = CFG.until[key] ? el('span', 'played', `⏳ ${trText('до')} ${CFG.until[key]}`)
-        : best ? el('span', 'played record', '🏆 рекорд ' + best)
-        : played ? el('span', 'played', played + ' ' + plural(played, 'партия', 'партии', 'партий'))
-        : el('span', 'played', 'ещё не играли');
-      const tile = gameTile(key, emoji, name, category, note);
-      tile.addEventListener('click', event => {
-        ripple(event, tile);
-        haptic('tap');
-        openGame(key, name);
-      });
-      grid.appendChild(tile);
-    });
-    stagger(grid.children);
-    root.appendChild(grid);
-  });
-
-  onlineSection(root);
-
-  sectionTitle(root, 'Позвать друга', 'Эти игры для двоих — бот отправит приглашение в любой чат');
-  const chatGrid = el('div', 'grid');
-  CFG.chat_only.forEach(([key, name, emoji, query]) => {
-    const tile = gameTile(key, emoji, name, 'chat', el('span', 'played', 'нужен второй игрок'));
-    tile.addEventListener('click', event => {
-      ripple(event, tile);
-      openChatGame(name, query);
-    });
-    chatGrid.appendChild(tile);
-  });
-  stagger(chatGrid.children);
-  root.appendChild(chatGrid);
-
-  const idea = banner(root, 'idea', '💡', 'Есть идея игры?',
-    'Расскажите её нам — лучшие идеи появляются в боте', 'Предложить', () => openIdea());
-  idea.addEventListener('click', event => { if (!event.target.closest('button')) openIdea(); });
+  const list = el('div', 'list feedback');
+  listRow(list, cover('idea'), 'Предложить игру', 'Лучшие идеи появляются в боте', null, openIdea);
+  root.appendChild(list);
 }
 
 /* ---------- онлайн: партии с живыми людьми ---------- */
@@ -783,7 +647,7 @@ function buildHome(root) {
 const ONLINE_GAMES = [
   ['ttt', 'Крестики-нолики', '❌'],
   ['checkers', 'Шашки', '⚪'],
-  ['rps', 'Камень-ножницы-бумага', '✂️']
+  ['rps', 'Камень-ножницы', '✂️']
 ];
 // Чем кончилась партия: [для победителя, для проигравшего]; у ничьей одна строка
 const ONLINE_WHY = {
@@ -794,29 +658,6 @@ const ONLINE_WHY = {
 };
 const RPS_SIGNS = { rock: '✊', scissors: '✌️', paper: '✋' };
 const RPS_NAMES = { rock: 'Камень', scissors: 'Ножницы', paper: 'Бумага' };
-
-function onlineSection(root) {
-  sectionTitle(root, 'Онлайн', 'С живыми людьми');
-  const grid = el('div', 'grid');
-  ONLINE_GAMES.forEach(([key, name, emoji]) => {
-    const tile = gameTile(key, emoji, name, 'online', el('span', 'played', 'против человека'));
-    tile.addEventListener('click', event => {
-      ripple(event, tile);
-      haptic('tap');
-      openOnline(key);
-    });
-    grid.appendChild(tile);
-  });
-  const draw = gameTile('draw', '🎨', 'Рисовалка', 'online', el('span', 'played', '2–6 игроков'));
-  draw.addEventListener('click', event => {
-    ripple(event, draw);
-    haptic('tap');
-    openDraw();
-  });
-  grid.appendChild(draw);
-  stagger(grid.children);
-  root.appendChild(grid);
-}
 
 function openOnline(game, joinCode) {
   if (showLock()) return;
@@ -895,13 +736,13 @@ function openOnline(game, joinCode) {
     /* ---- до партии ---- */
     function renderIdle() {
       lobby('Сыграем?', 'Найдём того, кто тоже сейчас ищет игру, или позовите друга ссылкой.');
-      box.appendChild(button('Найти соперника', 'btn wide', () => send('find'), 'magnifying-glass'));
-      box.appendChild(button('Позвать друга', 'btn wide secondary', () => send('invite'), 'user-plus'));
+      box.appendChild(button('Найти соперника', 'btn wide', () => send('find')));
+      box.appendChild(button('Позвать друга', 'btn wide secondary', () => send('invite')));
     }
 
     function renderSearch() {
       lobby('Ищем соперника', 'Не закрывайте экран — партия начнётся сама.', el('div', 'spinner'));
-      box.appendChild(button('Позвать друга', 'btn wide secondary', () => send('invite'), 'user-plus'));
+      box.appendChild(button('Позвать друга', 'btn wide secondary', () => send('invite')));
       box.appendChild(button('Отмена', 'btn wide ghost', () => send('cancel')));
     }
 
@@ -914,7 +755,7 @@ function openOnline(game, joinCode) {
       box.appendChild(button('Отправить ссылку', 'btn wide', () => {
         const text = `${trText('Сыграем')}: ${trText(title(game))}?`;
         openLink('https://t.me/share/url?url=' + encodeURIComponent(inviteLink(code)) + '&text=' + encodeURIComponent(text));
-      }, 'paper-plane'));
+      }));
       box.appendChild(button('Отмена', 'btn wide ghost', () => send('cancel')));
     }
 
@@ -975,7 +816,7 @@ function openOnline(game, joinCode) {
     }
 
     function boardTtt() {
-      const size = Math.min(92, fitCell(3, 280, 40));
+      const size = Math.min(92, fitCell(3, 280, 54));
       const board = makeBoard(box, 3, size);
       const mine = view.me === 0 ? 'X' : 'O';
       view.board.forEach((mark, i) => {
@@ -1054,7 +895,7 @@ function openOnline(game, joinCode) {
       }
       const pad = el('div', 'rps-pad');
       Object.keys(RPS_SIGNS).forEach(move => {
-        const b = button(RPS_SIGNS[move] + ' ' + trText(RPS_NAMES[move]), 'btn rps-btn', () => send('move', { move }));
+        const b = button(RPS_SIGNS[move] + '\n' + RPS_NAMES[move], 'btn secondary choice', () => send('move', { move }));
         b.disabled = !view.my_turn;
         pad.appendChild(b);
       });
@@ -1285,7 +1126,7 @@ function openDraw(joinCode) {
       lead.appendChild(el('div', 'online-lead', 'Нарисуй и угадай'));
       lead.appendChild(el('div', 'hint', 'От 2 до 6 игроков. Каждый получает свою тему и 5 минут на рисунок, потом все угадывают чужие. Кто ближе — тому балл.'));
       box.appendChild(lead);
-      box.appendChild(button('Создать комнату', 'btn wide', () => send('create'), 'palette'));
+      box.appendChild(button('Создать комнату', 'btn wide', () => send('create')));
       const input = el('input', 'input draw-code-input');
       input.maxLength = 5;
       input.placeholder = trText('Код комнаты');
@@ -1293,7 +1134,7 @@ function openDraw(joinCode) {
       box.appendChild(input);
       box.appendChild(button('Войти по коду', 'btn wide secondary', () => {
         if (input.value.trim()) send('join', { code: input.value.trim() });
-      }, 'right-to-bracket'));
+      }));
     }
 
     function playerList(mark) {
@@ -1321,9 +1162,9 @@ function openDraw(joinCode) {
       box.appendChild(button('Позвать друзей', 'btn wide secondary', () => {
         const link = `https://t.me/${CFG.bot_username}?startapp=draw_${view.code}`;
         openLink('https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(trText('Порисуем? Угадай, что я нарисовал')));
-      }, 'user-plus'));
+      }));
       if (view.host) {
-        const start = button('Начать', 'btn wide', () => send('start'), 'play');
+        const start = button('Начать', 'btn wide', () => send('start'));
         start.disabled = view.players.length < 2;
         box.appendChild(start);
       }
@@ -1347,7 +1188,7 @@ function openDraw(joinCode) {
       box.appendChild(button('Готово', 'btn wide', () => {
         if (pad.empty()) return toast('Сначала нарисуйте что-нибудь');
         submitDrawing();
-      }, 'check'));
+      }));
     }
 
     function renderDrawn() {
@@ -1384,7 +1225,7 @@ function openDraw(joinCode) {
         guessInputs[seat] = input;
         box.appendChild(card);
       });
-      box.appendChild(button('Отправить ответы', 'btn wide', submitGuesses, 'paper-plane'));
+      box.appendChild(button('Отправить ответы', 'btn wide', submitGuesses));
     }
 
     function renderGuessed() {
@@ -1434,7 +1275,7 @@ function openDraw(joinCode) {
         box.appendChild(card);
       });
       hintLine(box, 'Балл получает самая близкая догадка, а художник — если его рисунок угадали');
-      if (view.host) box.appendChild(button('Ещё раунд', 'btn wide', () => send('start'), 'rotate-right'));
+      if (view.host) box.appendChild(button('Ещё раунд', 'btn wide', () => send('start')));
       else hintLine(box, 'Новый раунд начнёт создатель комнаты');
       leaveButton();
     }
@@ -1498,7 +1339,7 @@ function syncSubscription(manual) {
     if (manual) toast('Подписка пока не видна — подпишитесь и нажмите ещё раз', 2600);
   } else if (subscribeShown) {
     subscribeShown = false;
-    toast('🎉 Подписка есть — приятной игры!', 2400);
+    toast('Подписка есть — приятной игры!', 2400);
     openTab('games');
   }
 }
@@ -1506,15 +1347,13 @@ function syncSubscription(manual) {
 function buildSubscribe(root) {
   const info = subscriptionInfo() || {};
   const box = el('div', 'maint');
-  const art = el('div', 'maint-art');
-  art.appendChild(el('span', null, '📣'));
-  box.appendChild(art);
+  box.appendChild(cover('channel'));
   box.appendChild(el('h1', null, 'Подпишитесь на канал'));
   box.appendChild(el('p', null,
     'Все игры бесплатные — мы просим только подписаться на наш канал. ' +
     'Там новости, ивенты и розыгрыши.'));
   if (info.channel_url) {
-    box.appendChild(button('📣 Подписаться', 'btn wide', () => openLink(info.channel_url)));
+    box.appendChild(button('Подписаться', 'btn wide', () => openLink(info.channel_url)));
   }
   box.appendChild(button('Я подписался — проверить', 'btn wide secondary', () => refreshProfile(true)));
   root.appendChild(box);
@@ -1559,14 +1398,14 @@ function openAdmin() {
 
 function buildAdminLogin(root) {
   const box = el('div', 'panel');
-  box.appendChild(el('h2', null, '🛡 Вход в админку'));
+  box.appendChild(el('h2', null, 'Вход в админку'));
   box.appendChild(el('p', 'hint', 'Код придёт в консоль хостинга и на почту, если она настроена. Он действует 5 минут.'));
   const status = el('div', 'hint', '');
   const input = el('input', 'input');
   input.inputMode = 'numeric';
   input.maxLength = 6;
   input.placeholder = '000000';
-  box.appendChild(button('📨 Получить код', 'btn wide', async () => {
+  box.appendChild(button('Получить код', 'btn wide', async () => {
     try {
       const out = await adminCall('request_code');
       status.textContent = out.email ? 'Код отправлен в консоль и на почту' : 'Код отправлен в консоль хостинга';
@@ -1613,34 +1452,34 @@ function renderAdmin(root, sum) {
   adminStat(grid, sum.ideas_new, 'новых идей');
   panel.appendChild(grid);
   const biz = sum.business || {};
-  panel.appendChild(el('p', 'hint', `🤖 Автоматизацию подключали: ${biz.total || 0}, подключено сейчас: ${biz.connected || 0}`));
+  panel.appendChild(el('p', 'hint', `Автоматизацию подключали: ${biz.total || 0}, подключено сейчас: ${biz.connected || 0}`));
   root.appendChild(panel);
 
-  sectionTitle(root, sum.maintenance ? '🛠 Идут тех. работы' : '🟢 Бот работает');
+  sectionTitle(root, sum.maintenance ? 'Идут тех. работы' : 'Бот работает');
   const mnt = el('div', 'panel');
   const note = textInput('input', sum.maintenance_note, 'Текст для игроков, например «Вернёмся к 18:00»', 500, () => {});
   mnt.appendChild(field('Текст на заглушке', note));
-  mnt.appendChild(button('💾 Сохранить текст', 'btn wide secondary', () =>
+  mnt.appendChild(button('Сохранить текст', 'btn wide secondary', () =>
     adminCall('maintenance', { note: note.value }).then(out => { toast('Сохранено'); renderAdmin(root, out.summary); }).catch(e => toast(e.message))));
-  mnt.appendChild(button(sum.maintenance ? '✅ Завершить тех. работы' : '🛠 Начать тех. работы', 'btn wide', () => {
+  mnt.appendChild(button(sum.maintenance ? 'Завершить тех. работы' : 'Начать тех. работы', 'btn wide', () => {
     if (!sum.maintenance && !confirm('Начать тех. работы? Новые партии закроются, начатые доиграются.')) return;
     adminCall('maintenance', { active: !sum.maintenance }).then(out => renderAdmin(root, out.summary)).catch(e => toast(e.message));
   }));
   root.appendChild(mnt);
 
-  sectionTitle(root, '📢 Баннеры при входе', 'Всплывают, когда игрок открывает приложение');
+  sectionTitle(root, 'Баннеры при входе', 'Всплывают, когда игрок открывает приложение');
   const promo = el('div', 'panel');
   sum.banners.forEach(item => promo.appendChild(adminBannerRow(item)));
   if (!sum.banners.length) promo.appendChild(el('div', 'hint', 'Баннеров пока нет'));
-  promo.appendChild(button('➕ Новый баннер', 'btn wide', () => openBannerEditor({})));
+  promo.appendChild(button('Новый баннер', 'btn wide', () => openBannerEditor({})));
   root.appendChild(promo);
 
-  sectionTitle(root, '👥 Игроки', 'ID, имя или @username');
+  sectionTitle(root, 'Игроки', 'ID, имя или @username');
   const search = el('div', 'panel');
   const query = textInput('input', '', 'Например, 123456789 или Максим', 64, () => {});
   const results = el('div', 'list');
   search.appendChild(field('Найти', query));
-  search.appendChild(button('🔍 Искать', 'btn wide secondary', () =>
+  search.appendChild(button('Искать', 'btn wide secondary', () =>
     adminCall('find', { query: query.value }).then(out => {
       results.innerHTML = '';
       if (!out.users.length) results.appendChild(el('div', 'hint', 'Никого не нашлось'));
@@ -1649,7 +1488,7 @@ function renderAdmin(root, sum) {
   search.appendChild(results);
   root.appendChild(search);
 
-  root.appendChild(button('🚪 Выйти из админки', 'btn wide secondary', () => {
+  root.appendChild(button('Выйти из админки', 'btn wide secondary', () => {
     adminCall('logout').catch(() => {}).finally(() => { setAdminToken(''); goHome(); });
   }));
 }
@@ -1663,10 +1502,10 @@ function adminUserCard(user) {
   const amount = textInput('input', '', 'Сколько монет: 100 или -100', 9, () => {});
   amount.inputMode = 'numeric';
   card.appendChild(field('Монеты', amount));
-  card.appendChild(button('🪙 Изменить баланс', 'btn wide secondary', () =>
+  card.appendChild(button('Изменить баланс', 'btn wide secondary', () =>
     adminCall('coins', { user: user.id, delta: amount.value }).then(out => card.replaceWith(adminUserCard(out.user)))
       .catch(e => toast(e.message))));
-  card.appendChild(button(user.banned ? '✅ Разбанить' : '⛔ Забанить', 'btn wide secondary', () => {
+  card.appendChild(button(user.banned ? 'Разбанить' : 'Забанить', 'btn wide secondary', () => {
     const reason = user.banned ? '' : (prompt('Причина бана') || '');
     adminCall('ban', { user: user.id, banned: !user.banned, reason })
       .then(out => card.replaceWith(adminUserCard(out.user))).catch(e => toast(e.message));
@@ -1751,7 +1590,7 @@ function buildBannerEditor(root, item) {
       img.src = preview;
       photo.appendChild(img);
     }
-    photo.appendChild(button(preview ? '🖼 Заменить фото' : '🖼 Добавить фото', 'btn wide secondary', () => file.click()));
+    photo.appendChild(button(preview ? 'Заменить фото' : 'Добавить фото', 'btn wide secondary', () => file.click()));
     if (preview) photo.appendChild(button('Убрать фото', 'btn wide secondary', () => {
       Object.assign(draft, { image: '', drop_image: true });
       preview = '';
@@ -1789,7 +1628,7 @@ function buildBannerEditor(root, item) {
       row.appendChild(button('✕', 'btn secondary', () => { draft.buttons.splice(i, 1); renderLinks(); }));
       links.appendChild(row);
     });
-    if (draft.buttons.length < 3) links.appendChild(button('➕ Добавить кнопку', 'btn wide secondary', () => {
+    if (draft.buttons.length < 3) links.appendChild(button('Добавить кнопку', 'btn wide secondary', () => {
       draft.buttons.push({ text: '', url: '' });
       renderLinks();
     }));
@@ -1802,9 +1641,9 @@ function buildBannerEditor(root, item) {
   box.appendChild(checkRow('Только один раз', draft.once, v => { draft.once = v; }));
   root.appendChild(box);
 
-  root.appendChild(button('👁 Предпросмотр', 'btn wide secondary', () =>
+  root.appendChild(button('Предпросмотр', 'btn wide secondary', () =>
     bannerPopup(Object.assign({}, draft, { image: preview, buttons: draft.buttons.filter(b => b.text.trim()) }))));
-  root.appendChild(button('💾 Сохранить', 'btn wide', () =>
+  root.appendChild(button('Сохранить', 'btn wide', () =>
     adminCall('banner_save', draft).then(() => { toast('Сохранено'); openAdmin(); }).catch(e => toast(e.message))));
 }
 
@@ -1867,10 +1706,10 @@ function syncMaintenance(manual) {
   const blocked = maintenanceBlocks();
   if (blocked) {
     if (manual || (!maintenanceShown && !inGame)) showMaintenance();
-    if (manual) toast('Пока ещё работаем — загляните чуть позже 🙏', 2400);
+    if (manual) toast('Пока ещё работаем — загляните чуть позже', 2400);
   } else if (maintenanceShown) {
     maintenanceShown = false;
-    toast('🎉 Мы снова работаем — приятной игры!', 2600);
+    toast('Мы снова работаем — приятной игры!', 2600);
     openTab('games');
   }
 }
@@ -1905,9 +1744,7 @@ function openLink(url) {
 function buildMaintenance(root) {
   const info = maintenanceInfo() || {};
   const box = el('div', 'maint');
-  const art = el('div', 'maint-art');
-  art.appendChild(el('span', null, '🛠'));
-  box.appendChild(art);
+  box.appendChild(cover('tools'));
   box.appendChild(el('h1', null, 'Мы на технических работах'));
   box.appendChild(el('p', null,
     'Ненадолго закрылись, чтобы сделать игры ещё лучше. Новую партию сейчас не начать, ' +
@@ -1920,18 +1757,11 @@ function buildMaintenance(root) {
   }
   box.appendChild(el('p', null, 'Когда всё будет готово, расскажем в канале — загляните, чтобы не пропустить.'));
   if (info.channel_url) {
-    box.appendChild(button('📣 Следить за новостями', 'btn wide', () => openLink(info.channel_url)));
+    box.appendChild(button('Следить за новостями', 'btn wide', () => openLink(info.channel_url)));
   }
   box.appendChild(button('Проверить ещё раз', 'btn wide secondary', () => refreshProfile(true)));
-  box.appendChild(el('div', 'maint-foot', 'Спасибо, что ждёте нас ❤️'));
+  box.appendChild(el('div', 'maint-foot', 'Спасибо, что ждёте нас'));
   root.appendChild(box);
-}
-
-function maintenanceAdminBanner(root) {
-  const info = maintenanceInfo();
-  if (!info || !info.admin) return;
-  banner(root, 'maint-admin', '🛠', 'Идут тех. работы',
-    'Игроки видят заглушку, а вы как админ можете играть и проверять.');
 }
 
 /* ---------- предложить идею ---------- */
@@ -2005,14 +1835,14 @@ function openIdea() {
 /** Подсказки формы под выбранный вид идеи: новая игра или улучшение бота. */
 const IDEA_COPY = {
   game: {
-    intro: 'Расскажите, во что хотелось бы сыграть 💡',
+    intro: 'Расскажите, во что хотелось бы сыграть',
     title: 'Например: «Морской бой на четверых»',
     description: 'Как играть, сколько игроков, что происходит по кнопкам, за что награда…',
     hint: 'правила, сколько игроков, за что дают монеты',
     sketch: 'Необязательно, но очень помогает: покажите, как игра будет выглядеть в чате'
   },
   update: {
-    intro: 'Что сделать в боте удобнее или веселее? ✨',
+    intro: 'Что сделать в боте удобнее или веселее?',
     title: 'Например: «Показывать баланс после каждой игры»',
     description: 'Что сейчас неудобно или чего не хватает, где именно, как должно стать…',
     hint: 'что не так сейчас и как должно стать',
@@ -2077,7 +1907,7 @@ function buildIdea(root) {
 
   const sketchesBox = el('div', 'sketches');
   root.appendChild(sketchesBox);
-  const addBtn = button('＋ Добавить набросок', 'btn wide secondary', () => {
+  const addBtn = button('Добавить набросок', 'btn wide secondary', () => {
     draft.sketches.push({ text: '', buttons: '' });
     save();
     renderSketches();
@@ -2115,7 +1945,7 @@ function buildIdea(root) {
   }
   renderSketches();
 
-  const send = button('🚀 Отправить идею', 'btn wide', async () => {
+  const send = button('Отправить идею', 'btn wide', async () => {
     send.disabled = true;
     try {
       const payload = {
@@ -2156,14 +1986,12 @@ function buildIdea(root) {
 function showIdeaThanks(out) {
   openScreen('Спасибо!', true, root => {
     const box = el('div', 'maint');
-    const art = el('div', 'maint-art idea-art');
-    art.appendChild(el('span', null, '🙌'));
-    box.appendChild(art);
+    box.appendChild(cover('idea'));
     box.appendChild(el('h1', null, 'Идея у команды!'));
     box.appendChild(el('p', null, 'Предложение #' + out.id + ' «' + out.title + '» отправлено. ' +
       'Мы читаем каждое — и если возьмём его в работу, бот обязательно напишет вам.'));
-    box.appendChild(button('🎮 К играм', 'btn wide', goHome));
-    box.appendChild(button('💡 Предложить ещё', 'btn wide secondary', openIdea));
+    box.appendChild(button('К играм', 'btn wide', goHome));
+    box.appendChild(button('Предложить ещё', 'btn wide secondary', openIdea));
     root.appendChild(box);
   });
   haptic('win');
@@ -2177,10 +2005,11 @@ const FRAME_DECOR = {
   snow: ['❄️', '❄️'], garland: ['🎄', '✨']
 };
 
-function avatarNode() {
-  const wrap = el('div', 'avatar frame-' + ((PROFILE && PROFILE.frame) || 'base'));
-  wrap.appendChild(el('span', null, (PROFILE && PROFILE.avatar) || '🙂'));
-  const decor = PROFILE && FRAME_DECOR[PROFILE.frame];
+function avatarNode(frame, emoji) {
+  const style = frame || (PROFILE && PROFILE.frame) || 'base';
+  const wrap = el('div', 'avatar frame-' + style);
+  wrap.appendChild(el('span', null, emoji || (PROFILE && PROFILE.avatar) || '🙂'));
+  const decor = FRAME_DECOR[style];
   if (decor) {
     wrap.appendChild(el('i', 'decor left', decor[0]));
     wrap.appendChild(el('i', 'decor right', decor[1]));
@@ -2188,80 +2017,80 @@ function avatarNode() {
   return wrap;
 }
 
-/* ---------- баннеры событий ---------- */
+/* ---------- списки и события ---------- */
 
-function banner(root, cls, badge, title, text, buttonLabel, onClick) {
-  const box = el('div', 'banner ' + cls);
-  // «fa:имя» — иконка из набора в кружке; иначе эмодзи, как у старых баннеров
-  const mark = el('div', 'banner-icon' + (badge.startsWith('fa:') ? ' fa-badge' : ''), badge.startsWith('fa:') ? '' : badge);
-  if (badge.startsWith('fa:')) mark.appendChild(icon(badge.slice(3)));
-  box.appendChild(mark);
-  const body = el('div', 'banner-body');
-  body.appendChild(el('b', null, title));
-  body.appendChild(el('span', null, text));
-  box.appendChild(body);
-  if (buttonLabel) box.appendChild(button(buttonLabel, 'btn small', onClick));
-  root.appendChild(box);
-  return box;
+function listRow(list, mark, title, text, side, onClick) {
+  const row = el(onClick ? 'button' : 'div', 'list-row');
+  if (mark) row.appendChild(mark);
+  const body = el('span', 'list-body');
+  body.appendChild(el('span', null, title));
+  if (text) body.appendChild(el('small', null, text));
+  row.appendChild(body);
+  if (side) row.appendChild(side instanceof Node ? side : el('span', 'list-value', side));
+  if (onClick) {
+    row.appendChild(icon('chevron-right', 'list-arrow'));
+    row.addEventListener('click', () => { haptic('tap'); onClick(); });
+  }
+  list.appendChild(row);
+  return row;
 }
 
-function buildBanners(root) {
-  if (!PROFILE || !PROFILE.events) return;
-  const { halloween, anniversary, newyear, year } = PROFILE.events;
+function boostButton(boost) {
+  const btn = button('Забустить', 'btn small secondary', async () => {
+    if (!btn.dataset.sent) {
+      btn.dataset.sent = '1';
+      btn.textContent = 'Проверить';
+      return openLink(boost.url);
+    }
+    try {
+      const out = await action('boost', { op: 'check' });
+      setCoins(out.profile);
+      toast(out.note, 2600);
+      if (out.delta > 0) { haptic('win'); celebrate(); }
+      if (out.delta) goHome();
+    } catch (e) { toast(e.message); }
+  });
+  return btn;
+}
+
+async function takeGift() {
+  try {
+    const out = await action('gift', {});
+    setCoins(out.profile);
+    haptic('win');
+    toast(out.granted ? 'Получено: ' + out.reward : 'Подарок уже у вас', 2600);
+    goHome();
+  } catch (e) { toast(e.message); }
+}
+
+function buildEvents(root) {
+  const list = el('div', 'list events');
+  const info = maintenanceInfo();
+  if (info && info.admin) listRow(list, cover('tools'), 'Идут тех. работы', 'Игроки видят заглушку, вам играть можно');
+  const { halloween, anniversary, newyear, year } = (PROFILE && PROFILE.events) || {};
+  const boost = PROFILE && PROFILE.boost;
   if (year && year.active && PROFILE.games_total) {
-    const box = banner(root, 'year-banner', 'fa:champagne-glasses', `${trText('Итоги')} ${year.year}`,
-      'Сколько сыграли, во что и какой у вас характер', 'Смотреть', () => openYear());
-    box.addEventListener('click', event => { if (!event.target.closest('button')) openYear(); });
+    listRow(list, cover('year'), `${trText('Итоги')} ${year.year}`, 'Ваши партии, победы и любимая игра', null, openYear);
   }
   if (newyear && newyear.active) {
-    const box = banner(root, 'winter', 'fa:gift', 'Адвент-календарь',
-      newyear.opened_today ? 'На сегодня всё, следующая ячейка завтра' : `${trText('Ячейка')} ${newyear.day} ${trText('ещё закрыта')}`,
-      newyear.opened_today ? null : 'Открыть', () => openAdvent());
-    box.addEventListener('click', event => { if (!event.target.closest('button')) openAdvent(); });
+    listRow(list, cover('advent'), 'Адвент-календарь',
+      newyear.opened_today ? 'Следующая ячейка завтра' : `${trText('Ячейка')} ${newyear.day} ${trText('ещё закрыта')}`, null, openAdvent);
   } else if (newyear && newyear.shop_open) {
-    banner(root, 'winter', 'fa:bag-shopping', 'Новогодняя лавка', 'Работает до 7 января', 'Открыть', () => openAdvent());
-  }
-  const boost = PROFILE.boost;
-  if (boost && boost.count < boost.max) {
-    const box = banner(root, 'boost', 'fa:rocket', `${boost.bonus} 🪙 ${trText('за голос')}`,
-      `${trText('Голоса Premium за наш канал')}: ${boost.count} ${trText('из')} ${boost.max}`, null, null);
-    const actions = el('div', 'banner-actions');
-    actions.appendChild(button('Забустить', 'btn small', () => openLink(boost.url)));
-    const check = button('Проверить', 'btn small secondary', async () => {
-      try {
-        const out = await action('boost', { op: 'check' });
-        setCoins(out.profile);
-        toast(out.note, 2600);
-        if (out.delta > 0) { haptic('win'); celebrate(); }
-        if (out.delta) goHome();
-      } catch (e) { toast(e.message); }
-    });
-    actions.appendChild(check);
-    box.appendChild(actions);
+    listRow(list, cover('advent'), 'Новогодняя лавка', 'Работает до 7 января', null, openAdvent);
   }
   if (anniversary && anniversary.gift_available) {
-    banner(root, 'party', '🎂', 'Нам 1 год!', 'Заберите подарок: монеты и рамку «1 год»', 'Забрать', async () => {
-      try {
-        const out = await action('gift', {});
-        setCoins(out.profile);
-        haptic('win');
-        toast(out.granted ? '🎁 Получено: ' + out.reward : 'Подарок уже у вас', 2600);
-        goHome();
-      } catch (e) { toast(e.message); }
-    });
+    listRow(list, cover('cake'), 'Нам 1 год!', 'Монеты и рамка «1 год» в подарок', null, takeGift);
   }
   if (halloween && halloween.active) {
-    banner(root, 'spooky', '🎃', 'Ночь тыкв', 'Тыквы за каждую партию, лавка и общая цель — в боте: /event',
-      'Открыть', () => openChatCommand('/event'));
+    listRow(list, cover('pumpkin'), 'Ночь тыкв', 'Тыквы за каждую партию, лавка и общая цель', null, () => openChatCommand('/event'));
   }
-  const season = PROFILE.season;
-  if (season && season.active) {
-    const box = banner(root, 'season', '⭐', 'Сезон 1 · уровень ' + season.level,
-      season.claimable ? 'Награды ждут: ' + season.claimable : 'XP за каждую партию и победу',
-      season.claimable ? 'Забрать' : null, () => openTab('season'));
-    box.addEventListener('click', event => { if (event.target === box || !event.target.closest('button')) openTab('season'); });
-    box.appendChild(progressBar('', season.into, season.per, true));
+  if (boost && boost.count < boost.max) {
+    listRow(list, cover('boost'), `${boost.bonus} 🪙 ${trText('за голос')}`,
+      `${trText('Голоса Premium за наш канал')}: ${boost.count} ${trText('из')} ${boost.max}`, boostButton(boost));
   }
+  if (!list.children.length) return;
+  if (isWinter()) sectionTitle(root, newYearLine());
+  root.appendChild(list);
 }
 
 function openChatCommand(command) {
@@ -2286,7 +2115,7 @@ const ADVENT_ORDINAL = ['', 'Первая', 'Вторая', 'Третья', 'Ч�
 function snowLayer(root) {
   const layer = el('div', 'snow');
   if (!REDUCED_MOTION) {
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 28; i++) {
       const near = Math.random(), star = i % 5 === 0;
       const flake = star ? icon('snowflake') : el('i');
       flake.style.left = Math.random() * 100 + '%';
@@ -2371,7 +2200,7 @@ function openAdvent() {
           row.appendChild(chip);
         });
         box.appendChild(row);
-        box.appendChild(button('Новогодняя лавка', 'btn wide secondary', () => openTab('shop'), 'bag-shopping'));
+        box.appendChild(button('Новогодняя лавка', 'btn wide secondary', () => openTab('shop')));
       }
     }
 
@@ -2470,7 +2299,7 @@ function yearSlides(root, d) {
     }],
     ['#ff7a6b', d.top.length, s => {
       s.appendChild(el('div', 'year-label', 'Любимая игра'));
-      s.appendChild(icon(GAME_ICONS[d.top[0].key] || 'gamepad', 'year-icon'));
+      s.appendChild(cover(d.top[0].key, '🎮'));
       s.appendChild(el('div', 'year-title', d.top[0].title));
       facts(s, d.top.map(g => [num(g.played), g.title]));
     }],
@@ -2510,12 +2339,12 @@ function yearSlides(root, d) {
           haptic('win');
           toast('Карточка уже в чате с ботом', 2600);
         } catch (e) { toast(e.message, 2600); }
-      }, 'image'));
+      }));
       actions.appendChild(button('Поделиться', 'btn wide secondary', () => {
         const text = `${trText('Мои итоги года в MiniGames')}: ${num(d.games)} ${trText(games(d.games))}` +
           (d.top[0] ? `, ${trText('любимая игра')} — ${d.top[0].title}` : '');
         openLink('https://t.me/share/url?url=' + encodeURIComponent(d.link) + '&text=' + encodeURIComponent(text));
-      }, 'share'));
+      }));
       s.appendChild(actions);
     }]
   ].filter(slide => slide[1]);
@@ -2556,83 +2385,65 @@ const RECORD_GAMES = { g2048: '2048', snake: 'Змейка', tetris: 'Тетри
 
 function buildProfile(root) {
   if (!PROFILE) {
-    root.appendChild(el('div', 'panel', 'Откройте приложение из чата с ботом — тогда здесь появятся ваши партии, рекорды и достижения.'));
+    root.appendChild(el('div', 'hint', 'Откройте приложение из чата с ботом, чтобы увидеть свои партии и рекорды'));
     return;
   }
-  const panel = el('div', 'panel profile');
   const hero = el('div', 'hero');
   hero.appendChild(avatarNode());
   const who = el('div', 'who');
   who.appendChild(el('div', 'name', PROFILE.name));
-  who.appendChild(el('div', 'sub', PROFILE.titles.length ? PROFILE.titles.join(' · ') : 'Титулы появятся за достижения — всё впереди'));
+  if (PROFILE.titles.length) who.appendChild(el('div', 'sub', PROFILE.titles.join(' · ')));
   hero.appendChild(who);
-  panel.appendChild(hero);
+  root.appendChild(hero);
 
-  const stats = el('div', 'stat-row');
-  [[PROFILE.games_total, 'партий'], [PROFILE.best_streak, 'лучшая серия'],
-   [PROFILE.achievements + '/' + PROFILE.achievements_total, 'достижений'],
-   [PROFILE.quests_done + '/' + PROFILE.quests_total, 'квестов']].forEach(([v, l]) => {
-    const box = el('div', 'stat');
-    box.appendChild(el('b', null, String(v)));
-    box.appendChild(el('span', null, l));
-    stats.appendChild(box);
-  });
-  panel.appendChild(stats);
-  root.appendChild(panel);
-  if (PROFILE.admin_panel) {
-    root.appendChild(button('🛡 Админка', 'btn wide secondary', () => openAdmin()));
+  const stats = el('div', 'list');
+  const of = (value, total) => `${value} ${trText('из')} ${total}`;
+  [['Партий сыграно', PROFILE.games_total], ['Дней подряд', PROFILE.streak], ['Лучшая серия дней', PROFILE.best_streak],
+   ['Достижения', of(PROFILE.achievements, PROFILE.achievements_total)], ['Квесты', of(PROFILE.quests_done, PROFILE.quests_total)]]
+    .forEach(([label, value]) => listRow(stats, null, label, '', String(value)));
+  if (PROFILE.admin_panel) listRow(stats, null, 'Админка', '', null, openAdmin);
+  root.appendChild(stats);
+
+  const best = Object.entries(RECORD_GAMES).filter(([key]) => PROFILE.records[key]);
+  if (best.length) {
+    sectionTitle(root, 'Рекорды', 'Первые трое за неделю получают монеты');
+    const records = el('div', 'list');
+    best.forEach(([key, name]) => listRow(records, cover(key), name, '', String(PROFILE.records[key]), () => openRecords(key, name)));
+    root.appendChild(records);
   }
 
-  sectionTitle(root, 'Ваши рекорды', 'Первые трое за неделю получают монеты — нажмите на игру, чтобы увидеть топ');
-  const records = el('div', 'list');
-  Object.entries(RECORD_GAMES).filter(([key]) => PROFILE.records[key] || CFG.games.some(g => g[0] === key)).forEach(([key, name]) => {
-    const row = el('button', 'list-row');
-    row.appendChild(el('span', null, name));
-    const best = PROFILE.records[key];
-    row.appendChild(el('b', null, best ? String(best) : '—'));
-    row.addEventListener('click', () => openRecords(key, name));
-    records.appendChild(row);
-  });
-  root.appendChild(records);
-
-  const played = Object.entries(PROFILE.game_stats || {})
-    .filter(([, row]) => row && row.played)
-    .sort((a, b) => b[1].played - a[1].played);
+  const names = Object.assign({}, CFG.game_titles, Object.fromEntries(CFG.games.concat(CFG.chat_only).map(([key, name]) => [key, name])));
+  const played = Object.entries(PROFILE.game_stats).filter(([, row]) => row.played).sort((a, b) => b[1].played - a[1].played);
   if (played.length) {
-    sectionTitle(root, 'Любимые игры', 'Во что вы играете чаще всего');
+    sectionTitle(root, 'Любимые игры');
     const list = el('div', 'list');
-    const names = Object.assign({}, CFG.game_titles || {},
-      Object.fromEntries(CFG.games.concat(CFG.chat_only).map(([k, n, e]) => [k, e + ' ' + n])));
-    played.slice(0, 8).forEach(([key, row]) => {
-      const item = el('div', 'list-row');
-      item.appendChild(el('span', null, names[key] || key));
-      item.appendChild(el('b', null, row.played + ' · 🏆 ' + (row.wins || 0)));
-      list.appendChild(item);
-    });
+    played.slice(0, 8).forEach(([key, row]) => listRow(list, cover(key, '🎮'), names[key] || key,
+      row.wins ? row.wins + ' ' + plural(row.wins, 'победа', 'победы', 'побед') : '',
+      row.played + ' ' + plural(row.played, 'партия', 'партии', 'партий')));
     root.appendChild(list);
   }
 }
 
 function openRecords(game, name) {
-  openScreen('🏆 ' + name, true, root => {
-    const status = el('div', 'hint', 'Собираем лучших игроков недели…');
+  openScreen(name, true, root => {
+    const status = el('div', 'hint', 'Загрузка…');
     root.appendChild(status);
     action('records', { game }).then(data => {
       status.remove();
-      const head = el('div', 'panel');
-      head.appendChild(el('div', 'bar-label', 'Ваш рекорд: ' + (data.best != null ? data.best + ' ' + data.unit : '—')));
-      head.appendChild(el('div', 'hint', 'Лучший за неделю: ' + (data.week_best != null ? data.week_best + ' ' + data.unit : '—')));
+      const head = el('div', 'list');
+      listRow(head, null, 'Ваш рекорд', '', data.best != null ? data.best + ' ' + data.unit : '—');
+      listRow(head, null, 'Ваш лучший за неделю', '', data.week_best != null ? data.week_best + ' ' + data.unit : '—');
       root.appendChild(head);
       const medals = { 1: '🥇', 2: '🥈', 3: '🥉' };
       if (data.prizes) {
         const prizes = el('div', 'prize-row');
-        data.prizes.forEach((coins, i) => prizes.appendChild(setLabel(el('span', 'place-' + (i + 1)), 'medal', coins + ' 🪙')));
+        data.prizes.forEach((coins, i) => prizes.appendChild(el('span', null, medals[i + 1] + ' ' + coins + ' 🪙')));
         sectionTitle(root, 'Награды недели', 'Начисляются в понедельник первым трём местам');
         root.appendChild(prizes);
       }
       sectionTitle(root, 'Лучшие за неделю');
       const list = el('div', 'list');
-      if (!data.top.length) list.appendChild(el('div', 'list-row', 'На этой неделе здесь пусто — займите первое место!'));
+      if (!data.top.length) list.appendChild(el('div', 'list-row', 'На этой неделе ещё никто не играл'));
       data.top.forEach(row => {
         const item = el('div', 'list-row' + (row.me ? ' me' : ''));
         item.appendChild(el('span', null, (medals[row.place] || row.place + '.') + ' ' + row.name));
@@ -2651,7 +2462,7 @@ function openRecords(game, name) {
         });
         root.appendChild(past);
       }
-      if (GAMES[game]) root.appendChild(button('▶️ Попробовать побить', 'btn wide', () => openGame(game, name)));
+      if (GAMES[game]) root.appendChild(button('Играть', 'btn wide', () => openGame(game, name)));
       else root.appendChild(el('div', 'hint', 'В эту игру играют в чате с ботом: команда /widgets'));
     }).catch(e => { status.textContent = e.message; });
   });
@@ -2659,14 +2470,8 @@ function openRecords(game, name) {
 
 /* ---------- настройки ---------- */
 
-const UI_STYLES = {
-  classic: 'Плитки в сетку',
-  compact: 'Список: на экране помещается больше игр',
-  arcade: 'Крупные цветные карточки'
-};
-
 function applyUiStyle() {
-  document.documentElement.setAttribute('data-ui', UI_STYLES[SETTINGS.ui] ? SETTINGS.ui : 'classic');
+  document.documentElement.setAttribute('data-ui', ['compact', 'arcade'].includes(SETTINGS.ui) ? SETTINGS.ui : 'classic');
 }
 
 /** Переключатель из нескольких вариантов. */
@@ -2689,102 +2494,95 @@ function openSettings() {
   openScreen('Настройки', true, buildSettings);
 }
 
-/** Как field(), но без <label>: щелчок по подписи не должен нажимать первую кнопку. */
-function settingRow(iconName, labelText, control, hint) {
-  const wrap = el('div', 'field setting');
-  wrap.appendChild(setLabel(el('span', 'field-label'), iconName, labelText));
-  wrap.appendChild(control);
-  if (hint) wrap.appendChild(el('span', 'field-hint', hint));
-  return wrap;
+function settingRow(list, label, control, hint) {
+  const row = el('div', 'list-row setting');
+  const body = el('span', 'list-body');
+  body.appendChild(el('span', null, label));
+  if (hint) body.appendChild(el('small', null, hint));
+  row.append(body, control);
+  list.appendChild(row);
+}
+
+function toggle(label, value, onPick) {
+  const input = el('input', 'switch');
+  input.type = 'checkbox';
+  input.checked = value;
+  input.setAttribute('aria-label', label);
+  input.addEventListener('change', () => { onPick(input.checked); haptic('tap'); });
+  return input;
 }
 
 function buildSettings(root) {
+  settingsBtnEl.hidden = true;
   const set = (key, value) => { SETTINGS[key] = value; saveSettings(); };
-  root.appendChild(settingRow('volume-high', 'Звук', segmented(
-    [[0, 'Выкл'], [1, 'Тихо'], [2, 'Средне'], [3, 'Громко']], SETTINGS.volume,
-    value => { set('volume', value); sound('coin'); }),
-    'Кнопки, барабаны, выигрыш, взрыв ракеты'));
-  root.appendChild(settingRow('mobile-screen', 'Вибрация', segmented(
-    [[true, 'Вкл'], [false, 'Выкл']], SETTINGS.haptics, value => set('haptics', value))));
-
+  const list = el('div', 'list');
   const lang = PROFILE && PROFILE.lang ? PROFILE.lang : I18N.lang;
-  root.appendChild(settingRow('globe', 'Язык', segmented(
-    [['ru', 'Русский'], ['en', 'English'], ['uk', 'Українська']], lang, async value => {
-      try {
-        setCoins((await action('settings', { op: 'lang', lang: value })).profile);
-      } catch (e) {
-        await loadLang(value);                // без входа через Telegram — хотя бы на экране
-      }
-    }), 'Сменится и в чате с ботом'));
 
-  const styleHint = el('div', 'field-hint', UI_STYLES[SETTINGS.ui] || UI_STYLES.classic);
-  const styleField = settingRow('palette', 'Оформление', segmented(
-    [['classic', 'Классика'], ['compact', 'Компакт'], ['arcade', 'Аркада']], SETTINGS.ui, value => {
-      set('ui', value);
-      applyUiStyle();
-      styleHint.textContent = UI_STYLES[value];
-    }));
-  styleField.appendChild(styleHint);
-  root.appendChild(styleField);
-
+  settingRow(list, 'Звук', segmented([[0, 'Выкл'], [1, 'Тихо'], [2, 'Средне'], [3, 'Громко']], SETTINGS.volume,
+    value => { set('volume', value); sound('coin'); }));
+  settingRow(list, 'Вибрация', toggle('Вибрация', SETTINGS.haptics, value => set('haptics', value)));
+  settingRow(list, 'Язык', segmented([['ru', 'Русский'], ['en', 'English'], ['uk', 'Українська']], lang, async value => {
+    try {
+      setCoins((await action('settings', { op: 'lang', lang: value })).profile);
+    } catch (e) {
+      await loadLang(value);
+    }
+  }), 'Сменится и в чате с ботом');
+  settingRow(list, 'Список игр', segmented([['classic', 'Сетка'], ['compact', 'Строки'], ['arcade', 'Крупно']], SETTINGS.ui,
+    value => { set('ui', value); applyUiStyle(); }));
+  settingRow(list, 'Раскладка', segmented([['mobile', 'Телефон'], ['desktop', 'Широкий экран']], currentLayout(),
+    value => setLayout(value, true)), 'На широком экране играть можно с клавиатуры');
   if (isWinter()) {
-    root.appendChild(settingRow('snowflake', 'Новогоднее оформление', segmented(
-      [[true, 'Вкл'], [false, 'Выкл']], SETTINGS.winter, value => { set('winter', value); syncWinter(); }),
-      'Снег, гирлянда и сугробы'));
+    settingRow(list, 'Новогоднее оформление', toggle('Новогоднее оформление', SETTINGS.winter, value => { set('winter', value); syncWinter(); }));
   }
-
-  root.appendChild(settingRow('display', 'Раскладка', segmented(
-    [['mobile', 'Телефон'], ['desktop', 'Широкий экран']], currentLayout(),
-    value => setLayout(value, true)), 'На широком экране играть можно с клавиатуры'));
+  root.appendChild(list);
 
   const bot = CFG && CFG.bot_username;
   if (bot) {
-    sectionTitle(root, 'Позвать друзей', 'Ссылка открывает игры сразу в Telegram');
-    root.appendChild(button('Поделиться ссылкой', 'btn wide secondary', () => {
-      const link = `https://t.me/${bot}?startapp`;
-      openLink('https://t.me/share/url?url=' + encodeURIComponent(link) +
-        '&text=' + encodeURIComponent('Заходи поиграть в мини-игры'));
-    }, 'share-nodes'));
+    root.appendChild(button('Позвать друзей', 'btn wide secondary', () => openLink('https://t.me/share/url?url=' +
+      encodeURIComponent(`https://t.me/${bot}?startapp`) + '&text=' + encodeURIComponent('Заходи поиграть в мини-игры'))));
   }
 }
 
 /* ---------- магазин ---------- */
 
 const SHOP_SECTIONS = [
-  ['coins', '🪙 За монеты'],
-  ['pumpkins', '🎃 Хеллоуин-лавка'],
-  ['trees', '🎄 Новогодняя лавка'],
-  ['special', '🎁 Особые предметы']
+  ['trees', 'Новогодняя лавка'],
+  ['pumpkins', 'Хеллоуин-лавка'],
+  ['coins', 'За монеты'],
+  ['special', 'Особые предметы']
 ];
 const TYPE_LABEL = { avatar: 'Аватар', frame: 'Рамка', theme: 'Тема', victory: 'Эффект победы' };
 
 function buildShop(root) {
-  const status = el('div', 'hint', 'Раскладываем товары по полкам…');
+  const status = el('div', 'hint', 'Загрузка…');
   root.appendChild(status);
   action('shop', { op: 'list' }).then(data => renderShop(root, data)).catch(e => { status.textContent = e.message; });
+}
+
+function shopPreview(item) {
+  if (item.type === 'frame') return avatarNode(item.value);
+  if (item.type !== 'theme') return el('span', 'shop-mark', item.value);
+  const skin = SKINS[item.value] || {};
+  const swatch = el('span', 'shop-mark swatch');
+  swatch.style.background = `linear-gradient(135deg, ${skin['--accent']} 50%, ${skin['--accent-2']} 50%)`;
+  return swatch;
 }
 
 function renderShop(root, data) {
   root.innerHTML = '';
   if (data.profile) setCoins(data.profile);
+  const { newyear, halloween } = (PROFILE && PROFILE.events) || {};
+  const wallet = { coins: PROFILE ? PROFILE.coins : 0, trees: newyear ? newyear.trees : 0, pumpkins: halloween ? halloween.pumpkins : 0 };
   SHOP_SECTIONS.forEach(([currency, title]) => {
     const items = data.items.filter(i => i.currency === currency);
     if (!items.length) return;
     sectionTitle(root, title);
-    const grid = el('div', 'grid shop');
+    const list = el('div', 'list');
     items.forEach(item => {
-      const card = el('div', 'shop-card' + (item.worn ? ' worn' : ''));
-      const preview = item.type === 'avatar' || item.type === 'victory' ? item.value
-        : item.type === 'frame' ? ((FRAME_DECOR[item.value] || ['🖼'])[0]) : '🎨';
-      card.appendChild(el('div', 'shop-preview', preview));
-      card.appendChild(el('b', null, item.name.split(': ').pop()));
-      card.appendChild(el('span', 'hint', TYPE_LABEL[item.type] || ''));
-      let label, op;
-      if (item.worn) { label = '✓ Надето'; op = null; }
-      else if (item.owned) { label = 'Надеть'; op = 'apply'; }
-      else { label = item.price + ({ pumpkins: ' 🎃', trees: ' 🎄' }[currency] || ' 🪙'); op = 'buy'; }
-      const btn = button(label, 'btn small' + (op === 'buy' ? '' : ' secondary'), async () => {
-        if (!op) return;
+      const op = item.owned ? 'apply' : 'buy';
+      const price = item.price + ({ pumpkins: ' 🎃', trees: ' 🎄' }[currency] || ' 🪙');
+      const btn = button(item.owned ? 'Надеть' : price, 'btn small secondary' + (!item.owned && item.price > wallet[currency] ? ' dim' : ''), async () => {
         try {
           const out = await action('shop', { op, item: item.id });
           haptic(op === 'buy' ? 'win' : 'tap');
@@ -2792,12 +2590,9 @@ function renderShop(root, data) {
           renderShop(root, out);
         } catch (e) { haptic('lose'); toast(e.message); }
       });
-      btn.disabled = !op;
-      card.appendChild(btn);
-      grid.appendChild(card);
+      listRow(list, shopPreview(item), trText(item.name).split(': ').pop(), TYPE_LABEL[item.type], item.worn ? 'Надето' : btn);
     });
-    stagger(grid.children, 30);
-    root.appendChild(grid);
+    root.appendChild(list);
   });
 }
 
@@ -2806,10 +2601,10 @@ function renderShop(root, data) {
 function buildSeason(root) {
   const season = PROFILE && PROFILE.season;
   if (!season || !season.active) {
-    root.appendChild(el('div', 'panel', '⭐ Сезонный пропуск откроется 13 ноября — в день рождения бота. Будем ждать вас!'));
+    root.appendChild(el('div', 'hint', 'Сезонный пропуск сейчас закрыт'));
     return;
   }
-  const status = el('div', 'hint', 'Достаём ваш пропуск…');
+  const status = el('div', 'hint', 'Загрузка…');
   root.appendChild(status);
   action('season', { op: 'view' }).then(data => renderSeason(root, data)).catch(e => { status.textContent = e.message; });
 }
@@ -2818,33 +2613,29 @@ function renderSeason(root, data) {
   root.innerHTML = '';
   setCoins(data.profile);
   const s = data.profile.season;
-  const head = el('div', 'panel season-head');
-  head.appendChild(el('div', 'season-level', String(s.level)));
-  const info = el('div', 'who');
-  info.appendChild(el('div', 'name', 'Сезон 1 · уровень ' + s.level + ' из ' + s.max));
-  info.appendChild(el('div', 'sub', 'до ' + data.ends + ' · партия +' + data.xp_play + ' XP, победа +' + data.xp_win + ' XP'));
-  head.appendChild(info);
-  root.appendChild(head);
-  if (s.level < s.max) root.appendChild(progressBar('До следующего уровня', s.into, s.per, true));
+  const head = el('div', 'panel');
+  head.appendChild(el('div', 'season-level', `${trText('Уровень')} ${s.level} ${trText('из')} ${s.max}`));
+  if (s.level < s.max) head.appendChild(progressBar('До следующего уровня', s.into, s.per));
+  head.appendChild(el('div', 'hint', `${trText('Партия')} +${data.xp_play} XP, ${trText('победа')} +${data.xp_win} XP. ${trText('Сезон идёт до')} ${data.ends}`));
   const ready = data.levels.filter(l => l.state === 'ready').length;
   if (ready) {
-    root.appendChild(button('🎁 Забрать награды (' + ready + ')', 'btn wide', async () => {
+    head.appendChild(button('Забрать награды: ' + ready, 'btn wide', async () => {
       try {
         const out = await action('season', { op: 'claim' });
         haptic('win');
-        toast('🎁 Награды за уровни: ' + out.granted.join(', '), 2600);
+        toast('Награды за уровни: ' + out.granted.join(', '), 2600);
         renderSeason(root, out);
       } catch (e) { toast(e.message); }
     }));
   }
-  const list = el('div', 'levels');
-  data.levels.forEach(l => {
-    const row = el('div', 'level ' + l.state + (l.special ? ' special' : ''));
-    row.appendChild(el('span', 'level-num', String(l.level)));
-    row.appendChild(el('span', 'level-reward', l.reward));
-    row.appendChild(el('span', 'level-state', l.state === 'claimed' ? '✅' : l.state === 'ready' ? '🎁' : '🔒'));
-    list.appendChild(row);
+  root.appendChild(head);
+  sectionTitle(root, 'Награды');
+  const list = el('div', 'list');
+  data.levels.filter(l => l.special).forEach(l => {
+    const side = { claimed: 'Получено', ready: 'Можно забрать' }[l.state];
+    listRow(list, el('span', 'level-num', String(l.level)), l.reward.split(', ').map(trText).join(', '), '', side).classList.add(l.state);
   });
+  listRow(list, null, 'Каждый из остальных уровней', '', data.levels.find(l => !l.special).reward);
   root.appendChild(list);
 }
 
@@ -2897,12 +2688,10 @@ function openGame(key, name) {
   });
 }
 
-/** Строка над игрой: личный рекорд и вход в топ недели. */
 function recordBar(root, key, name) {
-  const bar = el('button', 'record-bar');
   const best = PROFILE && PROFILE.records ? PROFILE.records[key] : null;
-  bar.appendChild(el('span', null, '🏆 Рекорд: ' + (best != null ? best : '—')));
-  bar.appendChild(el('span', 'hint', 'Топ недели ›'));
+  const bar = el('button', 'record-bar');
+  bar.append(el('span', null, best != null ? 'Рекорд: ' + best : 'Рекорда пока нет'), el('span', null, 'Топ недели'));
   bar.addEventListener('click', () => openRecords(key, name));
   root.appendChild(bar);
 }
@@ -2915,13 +2704,13 @@ let lastBet = 10;
 
 /** Ставка чипами; недоступные по балансу гаснут. Выбор запоминается между играми. */
 function betPicker(root) {
-  const row = el('div', 'chips');
+  const row = el('div', 'bets');
   function render() {
     row.innerHTML = '';
     const coins = PROFILE ? PROFILE.coins : 0;
     if (lastBet > coins) lastBet = BET_STEPS.filter(v => v <= coins).pop() || BET_STEPS[0];
     BET_STEPS.forEach(v => {
-      const chip = button(v + ' 🪙', 'chip' + (v === lastBet ? ' on' : ''), () => {
+      const chip = button(String(v), 'seg-btn' + (v === lastBet ? ' on' : ''), () => {
         lastBet = v;
         haptic('tap');
         render();
@@ -3061,7 +2850,7 @@ GAMES.rps = function (root, ctx) {
 
   const row = el('div', 'row');
   Object.keys(MOVES).forEach(move => {
-    row.appendChild(button(MOVES[move], 'btn', () => {
+    row.appendChild(button(MOVES[move].replace(' ', '\n'), 'btn secondary choice', () => {
       const botMove = pick(Object.keys(MOVES));
       let result;
       if (move === botMove) result = 'draws';
@@ -3069,7 +2858,7 @@ GAMES.rps = function (root, ctx) {
       else result = 'losses';
       status.style.whiteSpace = 'pre-line';
       showOutcome(status, `Вы: ${MOVES[move]}\nБот: ${MOVES[botMove]}\n` +
-        (result === 'wins' ? '🎉 Победа!' : result === 'draws' ? '🤝 Ничья' : '😅 В этот раз не повезло'), result);
+        (result === 'wins' ? 'Победа!' : result === 'draws' ? 'Ничья' : 'В этот раз не повезло'), result);
       ctx.finish(result, { opponent: 'бот' });
     }));
   });
@@ -3081,7 +2870,7 @@ GAMES.ttt = function (root, ctx) {
   const WINS = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
   let board, over;
   const status = statusLine(root, 'Ваш ход — ❌');
-  const size = Math.min(88, fitCell(3, 260, 40));
+  const size = Math.min(88, fitCell(3, 260, 54));
   const boardEl = makeBoard(root, 3, size);
 
   function winner(b, s) { return WINS.some(line => line.every(i => b[i] === s)); }
@@ -3113,8 +2902,8 @@ GAMES.ttt = function (root, ctx) {
 
   function finish(result) {
     over = true;
-    showOutcome(status, result === 'wins' ? '🎉 Вы победили!'
-      : result === 'losses' ? '😅 Бот оказался сильнее' : '🤝 Ничья', result);
+    showOutcome(status, result === 'wins' ? 'Вы победили!'
+      : result === 'losses' ? 'Бот оказался сильнее' : 'Ничья', result);
     ctx.finish(result, { opponent: 'бот' });
   }
 
@@ -3140,7 +2929,7 @@ GAMES.ttt = function (root, ctx) {
     render();
   }
 
-  root.appendChild(button('🔁 Новая партия', 'btn wide secondary', reset));
+  root.appendChild(button('Новая партия', 'btn wide secondary', reset));
   reset();
 };
 
@@ -3158,7 +2947,7 @@ GAMES.millionaire = function (root, ctx) {
     const b = button(option, 'btn wide secondary', () => {
       if (attempts <= 0) return;
       if (option === question.answer) {
-        showOutcome(status, '🎉 Правильно: ' + option, 'wins');
+        showOutcome(status, 'Правильно: ' + option, 'wins');
         box.querySelectorAll('button').forEach(x => { x.disabled = true; });
         attempts = 0;
         ctx.finish('wins');
@@ -3169,7 +2958,7 @@ GAMES.millionaire = function (root, ctx) {
       b.disabled = true;
       left.textContent = 'Осталось попыток: ' + attempts;
       if (attempts <= 0) {
-        showOutcome(status, '🙈 Правильный ответ: ' + question.answer, 'losses');
+        showOutcome(status, 'Правильный ответ: ' + question.answer, 'losses');
         box.querySelectorAll('button').forEach(x => { x.disabled = true; });
         ctx.finish('losses');
       }
@@ -3218,7 +3007,7 @@ GAMES.guess = function (root, ctx) {
   const left = el('div', 'hint', 'Попыток: 3');
   root.appendChild(left);
 
-  const grid = makeBoard(root, 5, fitCell(5, 300, 40));
+  const grid = makeBoard(root, 5, fitCell(5, 300, 54));
   const buttons = [];
   for (let i = 1; i <= 10; i++) {
     const cell = el('button', 'cell', String(i));
@@ -3238,13 +3027,13 @@ GAMES.guess = function (root, ctx) {
     if (attempts <= 0) return;
     if (value === target) {
       replay(cell, 'pop');
-      return stop('🎉 Верно! Это ' + target, 'wins');
+      return stop('Верно! Это ' + target, 'wins');
     }
     replay(cell, 'shake');
     cell.disabled = true;
     attempts -= 1;
     left.textContent = 'Попыток: ' + attempts;
-    if (attempts <= 0) return stop('🙈 Было загадано ' + target, 'losses');
+    if (attempts <= 0) return stop('Было загадано ' + target, 'losses');
     status.textContent = value > target ? 'Загаданное меньше' : 'Загаданное больше';
   }
 };
@@ -3420,7 +3209,7 @@ function cssVar(name) {
 /* Башня — блок ездит над вершиной, по нажатию падает, лишнее срезается */
 GAMES.tower = function (root, ctx) {
   const BH = 16, R = 130, H = 420;
-  const width = Math.min(screenEl.clientWidth - 28, 400);
+  const width = Math.min(screenEl.clientWidth - 32, 400);
   const [canvas, g] = hiDpiCanvas(width, H);
   canvas.className = 'tower-canvas';
   const wrap = el('div', 'tower-wrap');
@@ -3531,7 +3320,7 @@ GAMES.tower = function (root, ctx) {
 /* Порт Соника: бег сам, прыжок нажатием (в воздухе — ещё один), собираем кольца */
 GAMES.rings = function (root, ctx) {
   const H = 300, GROUND = H - 46, PX = 72, PW = 26, PH = 30;
-  const width = Math.min(screenEl.clientWidth - 28, 420);
+  const width = Math.min(screenEl.clientWidth - 32, 420);
   const [canvas, g] = hiDpiCanvas(width, H);
   canvas.className = 'rings-canvas';
   root.appendChild(canvas);
@@ -4294,7 +4083,7 @@ GAMES.checkers = function (root, ctx) {
 /* Мототрип: байк сверху на трёхполосной дороге. Бак пустеет — ловим канистры, объезжаем всё,
    что на дороге. Каждый километр — новый уровень и новая местность. */
 GAMES.moto = function (root, ctx) {
-  const W = Math.min(screenEl.clientWidth - 28, 400);
+  const W = Math.min(screenEl.clientWidth - 32, 400);
   const H = Math.max(420, Math.min(540, window.innerHeight - 300));
   const [canvas, g] = hiDpiCanvas(W, H);
   canvas.className = 'moto-canvas';
@@ -4976,7 +4765,7 @@ GAMES.plinko = function (root) {
   const MULTS = [25, 5, 2, 1.2, 0.6, 0.4, 0.6, 1.2, 2, 5, 25];
   const STEP = 150;                       // мс на один ряд штырьков
   const MAX_BALLS = 6;
-  const width = Math.min(screenEl.clientWidth - 28, 380);
+  const width = Math.min(screenEl.clientWidth - 32, 380);
   const gap = width / (ROWS + 2);
   const rowH = gap * 0.92;
   const top = gap * 0.9;
@@ -5032,7 +4821,7 @@ GAMES.plinko = function (root) {
       g.fill();
       g.globalAlpha = 1;
       g.fillStyle = '#fff';
-      g.font = `800 ${gap < 30 ? 9 : 10.5}px Nunito, sans-serif`;
+      g.font = `800 ${gap < 30 ? 9 : 10.5}px sans-serif`;
       g.textAlign = 'center';
       g.fillText(m + '×', x, slotY + 15 + lift);
     });
@@ -5085,7 +4874,7 @@ GAMES.plinko = function (root) {
     }
   }
 
-  root.insertBefore(button('Бросить шарик', 'btn wide', drop, 'arrow-down'), picker.el);
+  root.insertBefore(button('Бросить шарик', 'btn wide', drop), picker.el);
   bindKeys({ ' ': drop, Enter: drop });
   draw(performance.now());
   return () => { if (raf) cancelAnimationFrame(raf); };
@@ -5178,7 +4967,7 @@ GAMES.synth = function (root) {
 
 /* Ракетка — когда взорвётся, знает только сервер */
 GAMES.rocket = function (root) {
-  const width = Math.min(screenEl.clientWidth - 28, 380);
+  const width = Math.min(screenEl.clientWidth - 32, 380);
   const height = 250;
   const [canvas, g] = hiDpiCanvas(width, height);
   canvas.className = 'rocket-sky';
@@ -5258,7 +5047,7 @@ GAMES.rocket = function (root) {
       finalX = null;
       t0 = performance.now() - view.elapsed * 1000;
       sky.className = 'rocket-wrap flying';
-      setLabel(main, 'hand-holding-dollar', 'Забрать');
+      main.textContent = 'Забрать';
       main.classList.add('cashout');
       picker.el.hidden = true;
       if (!poll) poll = setInterval(check, 700);
@@ -5280,7 +5069,7 @@ GAMES.rocket = function (root) {
       replay(sky, 'shake');
     }
     status.style.whiteSpace = 'pre-line';
-    setLabel(main, 'rocket', 'Запустить');
+    main.textContent = 'Запустить';
     main.classList.remove('cashout');
     picker.el.hidden = false;
     picker.refresh();
@@ -5319,7 +5108,7 @@ GAMES.rocket = function (root) {
       busy = false;
     }
   });
-  setLabel(main, 'rocket', 'Запустить');
+  main.textContent = 'Запустить';
   root.insertBefore(main, picker.el);
   bindKeys({ ' ': () => main.click(), Enter: () => main.click() });
   // Полёт, начатый до закрытия приложения, продолжается
@@ -5333,8 +5122,8 @@ GAMES.rocket = function (root) {
 GAMES.roulette = function (root) {
   const CHAMBERS = 6;
   const table = el('div', 'rr-table');
-  const you = setLabel(el('div', 'rr-seat'), 'user', 'Вы');
-  const botSeat = setLabel(el('div', 'rr-seat'), 'robot', 'Бот');
+  const you = el('div', 'rr-seat', 'Вы');
+  const botSeat = el('div', 'rr-seat', 'Бот');
   const drum = el('div', 'rr-drum');
   const chambers = Array.from({ length: CHAMBERS }, (_, i) => {
     const c = el('i', 'rr-chamber');
@@ -5390,7 +5179,7 @@ GAMES.roulette = function (root) {
       seat('you');
       if (!shots.length) status.textContent = 'Ваш ход';
       picker.el.hidden = true;
-      actions.appendChild(button('Нажать на курок', 'btn wide danger', () => send({ action: 'pull' }), 'gun'));
+      actions.appendChild(button('Нажать на курок', 'btn wide danger', () => send({ action: 'pull' })));
       return;
     }
     seat(null);
@@ -5426,7 +5215,7 @@ GAMES.roulette = function (root) {
   const actions = el('div');
   root.insertBefore(actions, picker.el);
   actions.appendChild(button('Зарядить', 'btn wide', () => send({ action: 'start', bet: picker.get() })));
-  root.appendChild(button('Играть с другом в чате', 'btn wide secondary', () => openChatGame('Русская рулетка', 'рулетка'), 'users'));
+  root.appendChild(button('Играть с другом в чате', 'btn wide secondary', () => openChatGame('Русская рулетка', 'рулетка')));
 };
 
 /* Wordle */
@@ -5438,7 +5227,7 @@ GAMES.wordle = function (root, ctx) {
   let over = false;
 
   const status = statusLine(root, 'Угадайте слово из 5 букв');
-  const gridEl = makeBoard(root, 5, fitCell(5, 300, 40));
+  const gridEl = makeBoard(root, 5, fitCell(5, 300, 54));
   const keysEl = el('div', 'keys');
   root.appendChild(keysEl);
 
@@ -5497,11 +5286,11 @@ GAMES.wordle = function (root, ctx) {
     current = '';
     if (won) {
       over = true;
-      status.textContent = '🎉 Победа!';
+      status.textContent = 'Победа!';
       ctx.finish('wins', { score: attempts.length + '/6' });
     } else if (attempts.length >= 6) {
       over = true;
-      status.textContent = '🙈 Слово было: ' + target.toUpperCase();
+      status.textContent = 'Слово было: ' + target.toUpperCase();
       ctx.finish('losses');
     }
     render();
@@ -5537,7 +5326,7 @@ GAMES.hangman = function (root, ctx) {
   const keysEl = el('div', 'keys');
   root.appendChild(keysEl);
   let hintUsed = false;
-  const hintBtn = button('💡 Подсказка', 'btn wide secondary', () => {
+  const hintBtn = button('Подсказка', 'btn wide secondary', () => {
     hintUsed = true;
     hintBtn.disabled = true;
     toast(hint, 3000);
@@ -5567,14 +5356,14 @@ GAMES.hangman = function (root, ctx) {
     if (solved()) {
       over = true;
       render();
-      showOutcome(status, '🎉 Слово: ' + word.toUpperCase(), 'wins');
+      showOutcome(status, 'Слово: ' + word.toUpperCase(), 'wins');
       ctx.finish('wins');
       return;
     }
     if (wrong.size >= maxWrong) {
       over = true;
       render();
-      showOutcome(status, '🙈 Слово было: ' + word.toUpperCase(), 'losses');
+      showOutcome(status, 'Слово было: ' + word.toUpperCase(), 'losses');
       ctx.finish('losses');
       return;
     }
@@ -5608,7 +5397,7 @@ GAMES.minesweeper = function (root, ctx) {
   });
 
   const status = statusLine(root, `Мин: ${MINES}. Долгое нажатие — флажок`);
-  const cellSize = fitCell(SIZE, 320, 40);
+  const cellSize = fitCell(SIZE, 320, 54);
   const gridEl = makeBoard(root, SIZE, cellSize);
 
   function open(index) {
@@ -5617,7 +5406,7 @@ GAMES.minesweeper = function (root, ctx) {
     if (board[r][c] === -1) {
       over = true;
       mines.forEach(m => revealed.add(m));
-      showOutcome(status, '💥 Мина!', 'losses');
+      showOutcome(status, 'Мина!', 'losses');
       render();
       replay(gridEl, 'shake');
       ctx.finish('losses');
@@ -5626,7 +5415,7 @@ GAMES.minesweeper = function (root, ctx) {
     flood(r, c);
     if (revealed.size === SIZE * SIZE - MINES) {
       over = true;
-      showOutcome(status, '🎉 Поле разминировано!', 'wins');
+      showOutcome(status, 'Поле разминировано!', 'wins');
       render();
       ctx.finish('wins');
       return;
@@ -5691,7 +5480,7 @@ GAMES.g2048 = function (root, ctx) {
   let score = 0, over = false, previous = new Array(16).fill(0);
 
   const status = statusLine(root, 'Очки: 0');
-  const cellSize = fitCell(4, 300, 40);
+  const cellSize = fitCell(4, 300, 54);
   const gridEl = makeBoard(root, 4, cellSize);
 
   function spawn() {
@@ -5741,13 +5530,13 @@ GAMES.g2048 = function (root, ctx) {
     const flat = board.flat();
     if (flat.includes(2048)) {
       over = true;
-      showOutcome(status, '🎉 2048! Очки: ' + score, 'wins');
+      showOutcome(status, '2048! Очки: ' + score, 'wins');
       ctx.finish('wins', { score: String(score) });
       return;
     }
     if (!movesLeft()) {
       over = true;
-      showOutcome(status, '🧩 Ходов больше нет. Очки: ' + score, 'losses');
+      showOutcome(status, 'Ходов больше нет. Очки: ' + score, 'losses');
       ctx.finish('losses', { score: String(score) });
     }
   }
@@ -5837,7 +5626,7 @@ GAMES.snake = function (root, ctx) {
     clearInterval(timer);
     timer = null;
     const result = score >= 5 ? 'wins' : 'losses';
-    showOutcome(status, '💥 Игра окончена. Очки: ' + score, result);
+    showOutcome(status, 'Игра окончена. Очки: ' + score, result);
     ctx.finish(result, { score: String(score) });
   }
 
@@ -5937,7 +5726,7 @@ GAMES.tetris = function (root, ctx) {
     timer = null;
     piece = null;
     const result = score >= 300 ? 'wins' : 'losses';
-    showOutcome(status, '🏁 Партия окончена. Очки: ' + score, result);
+    showOutcome(status, 'Партия окончена. Очки: ' + score, result);
     ctx.finish(result, { score: String(score) });
   }
 
@@ -5970,7 +5759,7 @@ GAMES.tetris = function (root, ctx) {
 
 /* Flappy Bird */
 GAMES.flappy = function (root, ctx) {
-  const width = Math.min(screenEl.clientWidth - 28, 360);
+  const width = Math.min(screenEl.clientWidth - 32, 360);
   const height = 420;
   const canvas = el('canvas');
   canvas.width = width;
@@ -6001,7 +5790,7 @@ GAMES.flappy = function (root, ctx) {
     if (raf) cancelAnimationFrame(raf);
     raf = null;
     const result = score >= 5 ? 'wins' : 'losses';
-    showOutcome(status, '💥 Очки: ' + score + '. Нажмите, чтобы начать заново', result);
+    showOutcome(status, 'Очки: ' + score + '. Нажмите, чтобы начать заново', result);
     ctx.finish(result, { score: String(score) });
   }
 
@@ -6033,7 +5822,7 @@ GAMES.flappy = function (root, ctx) {
 
   canvas.addEventListener('pointerdown', flap);
   bindKeys({ ' ': flap, Enter: flap, ArrowUp: flap, w: flap, ц: flap });
-  root.appendChild(button('⬆️ Взлёт', 'btn wide', flap));
+  root.appendChild(button('Взлёт', 'btn wide', flap));
   reset();
   ctx.started();
   return () => { if (raf) cancelAnimationFrame(raf); };
@@ -6041,7 +5830,7 @@ GAMES.flappy = function (root, ctx) {
 
 /* Пинг-понг против бота */
 GAMES.pong = function (root, ctx) {
-  const width = Math.min(screenEl.clientWidth - 28, 360);
+  const width = Math.min(screenEl.clientWidth - 32, 360);
   const height = 380;
   const canvas = el('canvas');
   canvas.width = width;
@@ -6098,7 +5887,7 @@ GAMES.pong = function (root, ctx) {
     over = true;
     if (raf) cancelAnimationFrame(raf);
     raf = null;
-    showOutcome(status, (playerWon ? '🎉 Вы победили ' : '😅 Бот победил ') + score[0] + ':' + score[1], playerWon ? 'wins' : 'losses');
+    showOutcome(status, (playerWon ? 'Вы победили ' : 'Бот победил ') + score[0] + ':' + score[1], playerWon ? 'wins' : 'losses');
     ctx.finish(playerWon ? 'wins' : 'losses', { score: score[0] + ':' + score[1], opponent: 'бот' });
   }
 
@@ -6179,12 +5968,12 @@ GAMES.quizgame = function (root, ctx) {
     });
   }
 
-  root.appendChild(button('✅ Ответить', 'btn wide', () => {
+  root.appendChild(button('Ответить', 'btn wide', () => {
     if (over) return;
     if (!answer.trim()) return toast('Введите ответ');
     over = true;
     const correct = answer.trim().toLowerCase() === String(question.a).toLowerCase();
-    showOutcome(status, correct ? '🎉 Верно!' : '😢 Правильный ответ: ' + question.a, correct ? 'wins' : 'losses');
+    showOutcome(status, correct ? 'Верно!' : 'Правильный ответ: ' + question.a, correct ? 'wins' : 'losses');
     ctx.finish(correct ? 'wins' : 'losses');
   }));
 
@@ -6204,16 +5993,16 @@ GAMES.combogame = function (root, ctx) {
   root.appendChild(row);
 
   Object.keys(CHOICES).forEach(key => {
-    row.appendChild(button(CHOICES[key], 'btn', () => play(key)));
+    row.appendChild(button(CHOICES[key].replace(' ', '\n'), 'btn secondary choice', () => play(key)));
   });
 
   function play(key) {
     if (over) return;
     const botKey = pick(Object.keys(CHOICES));
     let line;
-    if (key === botKey) line = '🤝 Ничья в раунде';
-    else if (BEATS[key] === botKey) { mine += 1; line = '🎉 Раунд ваш'; }
-    else { theirs += 1; line = '😢 Раунд за ботом'; }
+    if (key === botKey) line = 'Ничья в раунде';
+    else if (BEATS[key] === botKey) { mine += 1; line = 'Раунд ваш'; }
+    else { theirs += 1; line = 'Раунд за ботом'; }
 
     status.textContent = `${CHOICES[key]} против ${CHOICES[botKey]}\n${line}`;
     status.style.whiteSpace = 'pre-line';
@@ -6222,7 +6011,7 @@ GAMES.combogame = function (root, ctx) {
     if (round >= 3) {
       over = true;
       const result = mine > theirs ? 'wins' : mine < theirs ? 'losses' : 'draws';
-      showOutcome(status, status.textContent + '\n' + (result === 'wins' ? '🏆 Вы выиграли битву!' : result === 'losses' ? '😅 Бот выиграл битву' : '🤝 Полная ничья'), result);
+      showOutcome(status, status.textContent + '\n' + (result === 'wins' ? 'Вы выиграли битву!' : result === 'losses' ? 'Бот выиграл битву' : 'Полная ничья'), result);
       ctx.finish(result, { rounds: '3', score: mine + ':' + theirs, opponent: 'бот' });
       return;
     }
@@ -6285,19 +6074,19 @@ GAMES.blackjack = function (root) {
     if (t.status === 'playing') {
       status.textContent = `Ставка ${t.bet} 🪙`;
       picker.el.hidden = true;
-      actions.appendChild(button('➕ Ещё', 'btn', () => send({ action: 'hit' })));
-      actions.appendChild(button('🛑 Хватит', 'btn secondary', () => send({ action: 'stand' })));
+      actions.appendChild(button('Ещё', 'btn', () => send({ action: 'hit' })));
+      actions.appendChild(button('Хватит', 'btn secondary', () => send({ action: 'stand' })));
       return;
     }
-    const text = t.result === 'wins' ? `🎉 Вы выиграли +${t.bet} 🪙` : t.result === 'losses' ? `😅 Дилер выиграл −${t.bet} 🪙` : '🤝 Ничья — ставка вернулась';
+    const text = t.result === 'wins' ? `Вы выиграли +${t.bet} 🪙` : t.result === 'losses' ? `Дилер выиграл −${t.bet} 🪙` : 'Ничья — ставка вернулась';
     showOutcome(status, text, t.result);
     haptic(t.result === 'wins' ? 'win' : t.result === 'losses' ? 'lose' : 'tap');
     picker.el.hidden = false;
     picker.refresh();
-    actions.appendChild(button('🃏 Новая раздача', 'btn', () => send({ action: 'start', bet: picker.get() })));
+    actions.appendChild(button('Новая раздача', 'btn', () => send({ action: 'start', bet: picker.get() })));
   }
 
-  actions.appendChild(button('🃏 Раздать', 'btn', () => send({ action: 'start', bet: picker.get() })));
+  actions.appendChild(button('Раздать', 'btn', () => send({ action: 'start', bet: picker.get() })));
 };
 
 /* Покер — техасский холдем против бота, раздаёт сервер */
@@ -6344,20 +6133,20 @@ GAMES.poker = function (root) {
     if (t.status === 'playing') {
       status.textContent = '';
       picker.el.hidden = true;
-      actions.appendChild(button(t.stage === 'river' ? '🔍 Вскрыть' : '➡️ Чек', 'btn', () => send({ action: 'next' })));
-      actions.appendChild(button('🏳️ Сбросить', 'btn secondary', () => send({ action: 'fold' })));
+      actions.appendChild(button(t.stage === 'river' ? 'Вскрыть' : 'Чек', 'btn', () => send({ action: 'next' })));
+      actions.appendChild(button('Сбросить', 'btn secondary', () => send({ action: 'fold' })));
       return;
     }
     status.style.whiteSpace = 'pre-line';
-    const head = t.result === 'wins' ? `🏆 Вы победили +${t.bet} 🪙` : t.result === 'losses' ? `😅 Бот победил −${t.bet} 🪙` : '🤝 Ничья — ставка вернулась';
+    const head = t.result === 'wins' ? `Вы победили +${t.bet} 🪙` : t.result === 'losses' ? `Бот победил −${t.bet} 🪙` : 'Ничья — ставка вернулась';
     showOutcome(status, t.player_hand ? `${head}\nУ вас: ${t.player_hand}\nУ бота: ${t.bot_hand}` : head, t.result);
     haptic(t.result === 'wins' ? 'win' : t.result === 'losses' ? 'lose' : 'tap');
     picker.el.hidden = false;
     picker.refresh();
-    actions.appendChild(button('🃏 Новая раздача', 'btn', () => send({ action: 'start', bet: picker.get() })));
+    actions.appendChild(button('Новая раздача', 'btn', () => send({ action: 'start', bet: picker.get() })));
   }
 
-  actions.appendChild(button('🃏 Сесть за стол', 'btn', () => send({ action: 'start', bet: picker.get() })));
+  actions.appendChild(button('Сесть за стол', 'btn', () => send({ action: 'start', bet: picker.get() })));
 };
 
 /* ---------- запуск ---------- */
@@ -6395,12 +6184,12 @@ function applyTheme() {
 
 /* Темы из лавки красят акценты поверх цветов Telegram; «Dark» ещё и затемняет фон */
 const SKINS = {
-  dark: { '--accent': '#8fa6c4', '--accent-2': '#c49a6c', '--bg': '#0c0e12', '--card': '#16191f', '--card-2': '#1e222a', '--text': '#eef0f3', '--muted': '#8b93a0', '--line': 'rgba(255,255,255,.07)' },
+  dark: { '--accent': '#8fa6c4', '--accent-2': '#c49a6c', '--bg': '#0c0e12', '--card': '#16191f', '--card-2': '#1e222a', '--text': '#eef0f3', '--muted': '#8b93a0', '--line': 'rgba(255,255,255,.07)', '--raise': '16%' },
   cyber: { '--accent': '#12c9bd', '--accent-2': '#ff3fd0' },
   news: { '--accent': '#2f7cf6', '--accent-2': '#f2b84b' },
   halloween: { '--accent': '#f07a1a', '--accent-2': '#8b4dff' },
   anniversary: { '--accent': '#f0609a', '--accent-2': '#ffb84d' },
-  winter: { '--accent': '#5fb8ff', '--accent-2': '#e9c46a', '--bg': '#0b1422', '--card': '#122034', '--card-2': '#1a2c45', '--text': '#eef4fb', '--muted': '#8ea3bb', '--line': 'rgba(160,200,255,.1)' }
+  winter: { '--accent': '#5fb8ff', '--accent-2': '#e9c46a', '--bg': '#0b1422', '--card': '#122034', '--card-2': '#1a2c45', '--text': '#eef4fb', '--muted': '#8ea3bb', '--line': 'rgba(160,200,255,.1)', '--raise': '16%' }
 };
 const SKIN_KEYS = Array.from(new Set(Object.values(SKINS).flatMap(Object.keys)));
 
@@ -6483,7 +6272,6 @@ async function boot() {
   } catch (e) {
     screenEl.innerHTML = '';
     const box = el('div', 'oops');
-    box.appendChild(el('div', 'oops-art', '🙈'));
     box.appendChild(el('h1', null, 'Ой, не получилось загрузиться'));
     box.appendChild(el('p', null, 'Скорее всего, шалит интернет. Попробуйте ещё раз — обычно со второго раза всё открывается.'));
     box.appendChild(button('Попробовать ещё раз', 'btn wide', () => location.reload()));

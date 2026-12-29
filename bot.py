@@ -533,6 +533,7 @@ WHATS_NEW_RELEASES = {
             "👥 В группе с ботом напишите /ai и вопрос или ответьте этой командой на сообщение, фото или файл.",
             "🔄 Под ответом есть кнопки: ещё вариант, короче, подробнее и новый диалог.",
             "⭐ 10 вопросов в день бесплатно, безлимит — 50 звёзд в месяц. /premium",
+            "🎮 Новый вид Mini App: у каждой игры своя обложка, меньше лишнего на экране, лавка и профиль стали понятнее.",
         ],
         "en": [
             "🤖 New AI mode: just type your question in the chat with the bot, no command needed. "
@@ -543,6 +544,7 @@ WHATS_NEW_RELEASES = {
             "👥 In a group with the bot, send /ai and your question, or reply with it to a message, photo or file.",
             "🔄 Buttons under the answer: another version, shorter, more detail and new chat.",
             "⭐ 10 questions a day for free, or go unlimited for 50 Stars a month. /premium",
+            "🎮 The Mini App has a new look: every game has its own cover, less clutter, a clearer shop and profile.",
         ],
         "uk": [
             "🤖 Новий ШІ-режим: пишіть запитання просто в чат із ботом, команда не потрібна. ШІ пам'ятає розмову. /ai",
@@ -552,6 +554,7 @@ WHATS_NEW_RELEASES = {
             "👥 У групі з ботом напишіть /ai і запитання або дайте цією командою відповідь на повідомлення, фото чи файл.",
             "🔄 Під відповіддю є кнопки: ще варіант, коротше, докладніше й новий діалог.",
             "⭐ 10 запитань на день безкоштовно, безліміт — 50 зірок на місяць. /premium",
+            "🎮 Новий вигляд Mini App: у кожної гри своя обкладинка, менше зайвого на екрані, крамничка і профіль стали зрозумілішими.",
         ],
     },
     "2.2.0": {
