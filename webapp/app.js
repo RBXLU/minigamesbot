@@ -1477,6 +1477,7 @@ function renderAdmin(root, sum) {
   panel.appendChild(grid);
   const biz = sum.business || {};
   panel.appendChild(el('p', 'hint', `Автоматизацию подключали: ${biz.total || 0}, подключено сейчас: ${biz.connected || 0}`));
+  panel.appendChild(el('p', 'hint', `Напоминали за неделю: ${sum.reminded}, после этого сыграли: ${sum.returned}`));
   root.appendChild(panel);
 
   sectionTitle(root, sum.maintenance ? 'Идут тех. работы' : 'Бот работает');

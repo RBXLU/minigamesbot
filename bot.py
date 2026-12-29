@@ -1936,10 +1936,9 @@ def _record_game_play(user_id, game_key, display_name=None, session_id=None, tru
     квестов, достижений и не засчитывают приглашённого друга."""
     if not game_key:
         return
+    update_user_streak(user_id, display_name)
     with user_record(user_id) as rec:
         _ensure_profile_fields(rec)
-        if display_name:
-            rec["display_name"] = str(display_name)[:64]
         _year_mark(rec)
         rec["last_game"] = game_key
         rec["last_game_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -16408,6 +16407,19 @@ def _week_scores(rec, week_id):
     return {}
 
 
+def _week_ranking(week_id):
+    rows = {game: [] for game in WEBAPP_RECORD_GAMES}
+    for uid_str, rec in _iter_users():
+        scores = _week_scores(rec, week_id)
+        for game in rows:
+            if scores.get(game):
+                rows[game].append((scores[game], uid_str, str(rec.get("display_name") or f"user_{uid_str}")))
+    for game, found in rows.items():
+        higher = WEBAPP_RECORD_GAMES[game][0]
+        found.sort(key=lambda row: (-row[0] if higher else row[0], row[1]))
+    return rows
+
+
 def _pay_weekly_prizes():
     week_id = _week_id(date.today() - timedelta(days=7))
     if _pay_weekly_prizes.done == week_id or week_id < WEEKLY_PRIZES_FROM:
@@ -16424,16 +16436,8 @@ def _pay_weekly_prizes():
     update_state_key("weekly_prizes", claim, default={}, db_path=DB_FILE)
     if before.get("paid") == week_id:
         return
-    rows = {game: [] for game in WEBAPP_RECORD_GAMES}
-    for uid_str, rec in _iter_users():
-        scores = _week_scores(rec, week_id)
-        for game in rows:
-            if scores.get(game):
-                rows[game].append((scores[game], uid_str, str(rec.get("display_name") or f"user_{uid_str}")))
     winners = {}
-    for game, found in rows.items():
-        higher = WEBAPP_RECORD_GAMES[game][0]
-        found.sort(key=lambda row: (-row[0] if higher else row[0], row[1]))
+    for game, found in _week_ranking(week_id).items():
         winners[game] = []
         for place, ((score, uid_str, name), prize) in enumerate(zip(found, WEEKLY_PRIZES), 1):
             with user_record(uid_str) as rec:
@@ -16459,6 +16463,99 @@ def _notify_weekly_prize(uid_str, game, place, score, prize):
                                        f"{score} {WEBAPP_RECORD_GAMES[game][2]}\nНаграда: +{prize} 🪙 — уже на балансе")
     except Exception as e:
         log_exception("weekly_prize_notify", e, user_id=uid_str)
+
+
+# ----------------------------- напоминания -----------------------------
+REMINDERS_ENABLED = os.getenv("REMINDERS_ENABLED", "1") == "1"
+REMIND_HOURS = range(10, 21)
+REMIND_STREAK_HOUR = 19
+REMIND_INTERVAL = 600
+
+
+def _remind_toggle_button(on):
+    return (types.InlineKeyboardButton("🔕 Не напоминать", callback_data="remind_off") if on
+            else types.InlineKeyboardButton("🔔 Напоминать снова", callback_data="remind_on"))
+
+
+def _remind(uid_str, text, label, game=None):
+    rec = load_user_record(uid_str)
+    if (not rec.get("started") or rec.get("bot_blocked") or rec.get("is_banned")
+            or not rec.get("reminders", True) or not rec.get("notifications_enabled", True)
+            or str(rec.get("reminded_at") or "")[:10] == date.today().isoformat()
+            or not is_user_subscribed(int(uid_str))):
+        return False
+    with user_record(uid_str) as rec:
+        rec["reminded_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    kb = types.InlineKeyboardMarkup(row_width=1)
+    if _webapp_available():
+        url = f"{WEBAPP_URL}/?game={game}" if game else WEBAPP_URL
+        kb.add(types.InlineKeyboardButton(label, web_app=types.WebAppInfo(url)))
+    kb.add(_remind_toggle_button(True))
+    status = _broadcast_send_one(int(uid_str), text, kb)
+    if status == "blocked":
+        with user_record(uid_str) as rec:
+            rec["bot_blocked"] = True
+    time.sleep(1.0 / max(BROADCAST_RATE, 1.0))
+    return status == "sent"
+
+
+def _remind_streaks():
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    waiting = [(uid_str, int(rec.get("streak_current", 0) or 0)) for uid_str, rec in _iter_users()
+               if rec.get("streak_last_day") == yesterday]
+    return sum(_remind(uid_str, f"🔥 Ваша серия дней: {days}\nСегодня вы ещё не играли. Одна партия, и серия продолжится.",
+                       "🎮 Сыграть")
+               for uid_str, days in waiting if days >= 2)
+
+
+def _remind_beaten():
+    week, before, sent = _week_id(), {}, 0
+    ranking = _week_ranking(week)
+
+    def swap(value):
+        before.update(value or {})
+        return {"week": week, "tops": {game: [row[1] for row in rows[:3]] for game, rows in ranking.items()}}
+    update_state_key("reminder_tops", swap, default={}, db_path=DB_FILE)
+    if before.get("week") != week:
+        return sent
+    for game in {game[0] for game in _webapp_games()} & set(before["tops"]):
+        rows, old = ranking[game], before["tops"][game]
+        for place, (score, uid_str, _) in enumerate(rows):
+            if uid_str not in old:
+                continue
+            rivals = [row[0] for row in rows[:place]
+                      if row[1] not in old[:old.index(uid_str)] and _better(game, row[0], score)]
+            if rivals:
+                sent += _remind(uid_str, f"🏆 Вас обошли в игре «{GAME_TITLES.get(game, game)}»: {rivals[-1]} против ваших {score}\n"
+                                         f"Теперь вы на {place + 1}-м месте. Призы получат первые трое в понедельник.",
+                                "🎮 Отыграться", game)
+    return sent
+
+
+def _reminders_loop():
+    while not _shutdown_event.wait(REMIND_INTERVAL):
+        hour = datetime.now().hour
+        if hour not in REMIND_HOURS or maintenance_active():
+            continue
+        try:
+            beaten = _remind_beaten()
+            streaks = _remind_streaks() if hour >= REMIND_STREAK_HOUR else 0
+            if beaten or streaks:
+                LOGGER.info("Напоминания отправлены: рекорд %s, серия %s", beaten, streaks)
+        except Exception as e:
+            log_exception("reminders", e)
+
+
+@bot.callback_query_handler(func=lambda call: call.data in ("remind_off", "remind_on"))
+def reminders_toggle(call):
+    on = call.data == "remind_on"
+    with user_record(call.from_user.id) as rec:
+        rec["reminders"] = on
+    bot.answer_callback_query(call.id, "Напоминания включены" if on else "Больше не напомню")
+    kb = getattr(call.message, "reply_markup", None)
+    if kb:
+        kb.keyboard[-1] = [_remind_toggle_button(on)]
+        bot.edit_message_reply_markup(call.message.chat.id, call.message.message_id, reply_markup=kb)
 
 
 # ------------------------------- магазин -------------------------------
@@ -16886,9 +16983,11 @@ def _admin_user_card(uid_str):
 def _admin_summary():
     day_ago = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
     week_ago = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
-    totals = dict.fromkeys(("users", "active_day", "active_week", "games", "coins", "banned"), 0)
+    totals = dict.fromkeys(("users", "active_day", "active_week", "games", "coins", "banned", "reminded", "returned"), 0)
     for _, r in _iter_users():
-        last = str(r.get("last_game_at") or "")
+        last, reminded = str(r.get("last_game_at") or ""), str(r.get("reminded_at") or "")
+        totals["reminded"] += reminded >= week_ago
+        totals["returned"] += reminded >= week_ago and last > reminded
         totals["users"] += 1
         totals["active_day"] += last >= day_ago
         totals["active_week"] += last >= week_ago
@@ -17705,7 +17804,7 @@ def menu_action_callbacks(call):
     if action == "toggle_notifications":
         with user_record(uid) as rec:
             _ensure_profile_fields(rec)
-            rec["notifications_enabled"] = not rec.get("notifications_enabled", True)
+            rec["notifications_enabled"] = rec["reminders"] = not rec.get("notifications_enabled", True)
         bot.answer_callback_query(
             call.id,
             localized_text(
@@ -18197,6 +18296,8 @@ if __name__ == "__main__":
     Thread(target=_rooms_watchdog, daemon=True).start()
     Thread(target=_games_watchdog, daemon=True).start()
     Thread(target=_event_announcer, daemon=True, name="event-announcer").start()
+    if REMINDERS_ENABLED:
+        Thread(target=_reminders_loop, daemon=True, name="reminders").start()
     _setup_webapp_menu_button()
     if _DB_RECOVERY_NOTE:
         _send_admin_alert(f"⚠️ <b>База данных восстановлена при старте</b>\n{html.escape(_DB_RECOVERY_NOTE)}")

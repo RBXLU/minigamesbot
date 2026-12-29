@@ -23,6 +23,7 @@ STATE_TABLE_KEYS = {
     "suggestions",
     "business",
     "weekly_prizes",
+    "reminder_tops",
     "banners",
 }
 
