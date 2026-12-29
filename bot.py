@@ -532,6 +532,7 @@ WHATS_NEW_RELEASES = {
             "📊 Таблицы, списки, формулы и код теперь оформлены как положено.",
             "👥 В группе с ботом напишите /ai и вопрос или ответьте этой командой на сообщение, фото или файл.",
             "🔄 Под ответом есть кнопки: ещё вариант, короче, подробнее и новый диалог.",
+            "⭐ 10 вопросов в день бесплатно, безлимит — 50 звёзд в месяц. /premium",
         ],
         "en": [
             "🤖 New AI mode: just type your question in the chat with the bot, no command needed. "
@@ -541,6 +542,7 @@ WHATS_NEW_RELEASES = {
             "📊 Tables, lists, formulas and code are now properly formatted.",
             "👥 In a group with the bot, send /ai and your question, or reply with it to a message, photo or file.",
             "🔄 Buttons under the answer: another version, shorter, more detail and new chat.",
+            "⭐ 10 questions a day for free, or go unlimited for 50 Stars a month. /premium",
         ],
         "uk": [
             "🤖 Новий ШІ-режим: пишіть запитання просто в чат із ботом, команда не потрібна. ШІ пам'ятає розмову. /ai",
@@ -549,6 +551,7 @@ WHATS_NEW_RELEASES = {
             "📊 Таблиці, списки, формули й код тепер оформлені як слід.",
             "👥 У групі з ботом напишіть /ai і запитання або дайте цією командою відповідь на повідомлення, фото чи файл.",
             "🔄 Під відповіддю є кнопки: ще варіант, коротше, докладніше й новий діалог.",
+            "⭐ 10 запитань на день безкоштовно, безліміт — 50 зірок на місяць. /premium",
         ],
     },
     "2.2.0": {
@@ -3607,6 +3610,7 @@ def _render_help_text(uid):
         "<b>Полезные команды:</b>\n"
         "/start — главное меню\n"
         "/ai — ИИ-ассистент\n"
+        "/premium — безлимитный ИИ\n"
         "/profile — ваш профиль и статистика\n"
         "/shop — магазин: аватары, рамки, темы\n"
         "/event — текущий ивент\n"
@@ -3621,7 +3625,7 @@ def _render_help_text(uid):
         "your friend taps «Join».\n\n"
         "<b>In a group:</b> add the bot to the group and send /games.\n\n"
         "<b>Useful commands:</b>\n"
-        "/start — main menu\n/ai — AI assistant\n/profile — profile and stats\n/shop — shop\n/event — current event\n"
+        "/start — main menu\n/ai — AI assistant\n/premium — unlimited AI\n/profile — profile and stats\n/shop — shop\n/event — current event\n"
         "/auto — chat automation\n/idea — suggest a game\n/support — contact support",
         "📖 <b>Як користуватися ботом</b>\n\n"
         "<b>Грати самому:</b> натисніть «🎮 Грати» внизу чату — відкриється застосунок з усіма іграми. "
@@ -3630,7 +3634,7 @@ def _render_help_text(uid):
         "друг натисне «Приєднатися».\n\n"
         "<b>У групі:</b> додайте бота в групу й напишіть /games.\n\n"
         "<b>Корисні команди:</b>\n"
-        "/start — головне меню\n/ai — ШІ-асистент\n/profile — профіль\n/shop — крамниця\n/event — поточний івент\n"
+        "/start — головне меню\n/ai — ШІ-асистент\n/premium — безлімітний ШІ\n/profile — профіль\n/shop — крамниця\n/event — поточний івент\n"
         "/auto — автоматизація чатів\n/idea — запропонувати гру\n/support — підтримка",
     )
 
@@ -4229,7 +4233,7 @@ def _ai_left(uid):
 
 def can_use_ai(uid):
     if _ai_left(uid) == 0:
-        return False, f"⚠️ Лимит {FREE_DAILY_QUOTA} запросов в день. Купите премиум для неограниченного доступа."
+        return False, f"⚠️ {FREE_DAILY_QUOTA} бесплатных вопросов на сегодня закончились. Безлимит: /premium"
     return True, None
 
 
@@ -4395,55 +4399,6 @@ def pong_game_loop(gid, inline_id):
             _pong_record_results(state, gid)
             break
         time.sleep(0.6)
-
-def clear_premium(user_id):
-    d = load_data(include_users=False)
-    if str(user_id) in d.get("premium", {}):
-        del d["premium"][str(user_id)]
-        save_data(d)
-    with user_record(user_id) as user:
-        user["is_premium"] = False
-        user["premium_until"] = None
-    
-
-def start_premium_watcher(bot_instance, check_interval=3600):
-    """Напоминает о премиуме за 24 часа до конца и отключает его по истечении."""
-    def watcher():
-        while not _shutdown_event.is_set():
-            try:
-                data = load_data(include_users=False)
-                pm = data.get("premium", {})
-                # fromtimestamp() ниже отдаёт локальное время, поэтому и здесь оно же.
-                now = datetime.now()
-                for uid_str, info in list(pm.items()):
-                    try:
-                        until_ts = info.get("until")
-                        if not until_ts:
-                            continue
-                        until_dt = datetime.fromtimestamp(until_ts)
-                        seconds_left = (until_dt - now).total_seconds()
-                        uid = int(uid_str)
-                        if 0 < seconds_left <= 24 * 3600 and not info.get("reminded_24h"):
-                            try:
-                                bot_instance.send_message(uid, f"⚠️ Ваша премиум-подписка истекает {until_dt:%d.%m.%Y %H:%M}. Продлите, чтобы не потерять доступ.")
-                            except Exception as e:
-                                log_exception("premium_notify_24h", e, user_id=uid)
-                            info["reminded_24h"] = True
-                        if seconds_left <= 0:
-                            try:
-                                bot_instance.send_message(uid, "⚠️ Ваша премиум-подписка окончена. Пока не продлите — премиум приостановлен.")
-                            except Exception as e:
-                                log_exception("premium_notify_expired", e, user_id=uid)
-                            clear_premium(uid)
-                            pm.pop(str(uid), None)
-                    except Exception as e:
-                        log_exception("premium_watcher_entry", e)
-                data["premium"] = pm
-                save_data(data)
-            except Exception as e:
-                log_exception("premium_watcher", e)
-            _shutdown_event.wait(check_interval)
-    Thread(target=watcher, daemon=True).start()
 
 def hide_keyboard(prefix):
     kb = types.InlineKeyboardMarkup()
@@ -6443,6 +6398,8 @@ AI_ENDINGS = {
     "length": "✂️ Ответ не поместился целиком.",
     "broken": "⚠️ Связь с ИИ прервалась, ответ неполный.",
 }
+AI_PREMIUM_STARS = 50
+AI_PREMIUM_PERIOD = 30 * 86400
 ai_dialogs = ai_core.Dialogs()
 _ai_runs = {}
 _ai_start_lock = threading.Lock()
@@ -6693,7 +6650,7 @@ def _ai_private(messages):
     refusal = _ai_start(uid, question, _AiDraft(uid, chat_id, message.message_thread_id).wait, key=uid,
                         files=files or ai_dialogs.files(uid))
     if refusal:
-        bot.send_message(chat_id, refusal)
+        bot.send_message(chat_id, refusal, reply_markup=_ai_premium_kb(uid, True))
 
 
 def _ai_album_done(group_id):
@@ -6764,7 +6721,8 @@ def ai_group_message(message):
     if question:
         refusal = _ai_start(uid, question, lambda text: _ai_group_out(message, text), key=(message.chat.id, uid), files=files)
     if refusal:
-        bot.send_message(message.chat.id, refusal, reply_parameters=types.ReplyParameters(message.message_id))
+        bot.send_message(message.chat.id, refusal, reply_markup=_ai_premium_kb(uid),
+                         reply_parameters=types.ReplyParameters(message.message_id))
 
 
 @bot.guest_message_handler(func=lambda m: bool(m.from_user) and not m.from_user.is_bot)
@@ -6788,7 +6746,7 @@ def ai_guest_message(message):
         refusal = _ai_start(uid, question, files=files, open_out=lambda text: _AiMessage(
             uid, inline_message_id=reply(f"💭 *{_ai_tr(uid, text)}*")))
     if refusal:
-        reply(_ai_tr(uid, refusal))
+        reply(_ai_tr(uid, refusal), _i18n_object(_ai_premium_kb(uid), _i18n_lang(uid)))
 
 
 @bot.stopped_message_generation_handler(func=lambda s: True)
@@ -6824,6 +6782,8 @@ def _ai_menu(uid):
     kb.add(*(types.InlineKeyboardButton(("✅ " if key == mode else "") + title, callback_data=f"mode_{key}")
              for key, title in AI_MODE_TITLES.items()))
     kb.add(types.InlineKeyboardButton("🆕 Новый диалог", callback_data="aid_new"))
+    if left is not None:
+        kb.add(_ai_premium_button(True))
     return "\n".join((
         "🤖 ИИ-ассистент",
         "",
@@ -6838,10 +6798,111 @@ def _ai_menu(uid):
         f"Где бота нет: @{INLINE_BOT_USERNAME} и вопрос",
         "",
         "Лимит:",
-        "Премиум: без ограничений" if left is None else f"Осталось сегодня: {left} из {FREE_DAILY_QUOTA}",
+        "Подписка: без ограничений" if left is None else f"Осталось сегодня: {left} из {FREE_DAILY_QUOTA}",
         "",
         "Вопросы и файлы обрабатывает внешний ИИ-сервис. Не присылайте пароли и документы.",
     )), kb
+
+
+def _ai_premium_button(private):
+    where = {"callback_data": "premium_open"} if private else {"url": f"https://t.me/{INLINE_BOT_USERNAME}?start=premium"}
+    return types.InlineKeyboardButton(f"⭐ Безлимит за {AI_PREMIUM_STARS} звёзд", **where)
+
+
+def _ai_premium_kb(uid, private=False):
+    if _ai_left(uid) != 0:
+        return None
+    return types.InlineKeyboardMarkup().add(_ai_premium_button(private))
+
+
+@functools.lru_cache(maxsize=None)
+def _ai_premium_link(lang):
+    title = I18N.text("Безлимитный ИИ", lang)
+    return bot.create_invoice_link(title, I18N.text("Вопросы и файлы без дневного лимита на 30 дней", lang), "ai_premium",
+                                   "", "XTR", [types.LabeledPrice(title, AI_PREMIUM_STARS)],
+                                   subscription_period=AI_PREMIUM_PERIOD)
+
+
+def _ai_premium_date(uid):
+    return datetime.fromtimestamp(float(load_user_record(uid)["premium_until"])).strftime("%d.%m.%Y")
+
+
+def show_ai_premium(chat_id, uid):
+    kb = types.InlineKeyboardMarkup()
+    if has_premium(uid):
+        status = f"✅ Оплачено до {_ai_premium_date(uid)}"
+        if (load_user_record(uid).get("ai") or {}).get("charge"):
+            kb.add(types.InlineKeyboardButton("🔕 Отключить продление", callback_data="premium_stop"))
+        else:
+            status = f"✅ Оплачено до {_ai_premium_date(uid)}, продление отключено"
+    else:
+        status = f"{AI_PREMIUM_STARS} звёзд за 30 дней"
+        kb.add(types.InlineKeyboardButton(f"⭐ Оформить за {AI_PREMIUM_STARS} звёзд",
+                                          url=_ai_premium_link(_i18n_lang(uid))))
+    send_rich_screen(chat_id, uid, "\n".join((
+        "⭐ Безлимитный ИИ",
+        "",
+        status,
+        "",
+        "Условия:",
+        "Вопросы и файлы без дневного лимита.",
+        "Подписка продлевается сама каждые 30 дней.",
+        "Продление можно отключить в любой момент: /premium",
+        "Вопросы по оплате: /paysupport",
+        "",
+        "Оплачивая подписку, вы соглашаетесь с этими условиями.",
+    )), kb)
+
+
+@bot.message_handler(commands=["premium", "terms"])
+def ai_premium_command(message):
+    show_ai_premium(message.chat.id, message.from_user.id)
+
+
+@bot.callback_query_handler(func=lambda c: c.data == "premium_open")
+def ai_premium_open(call):
+    bot.answer_callback_query(call.id)
+    show_ai_premium(call.from_user.id, call.from_user.id)
+
+
+@bot.pre_checkout_query_handler(func=lambda q: q.invoice_payload == "ai_premium")
+def ai_premium_checkout(query):
+    uid, error = query.from_user.id, None
+    if _is_user_banned(uid)[0]:
+        error = "Доступ к боту ограничен."
+    elif float(load_user_record(uid).get("premium_until") or 0) > time.time() + 86400:
+        error = "Подписка уже активна: /premium"
+    bot.answer_pre_checkout_query(query.id, error is None, error_message=error and _ai_tr(uid, error))
+
+
+@bot.message_handler(content_types=["successful_payment"])
+def ai_premium_paid(message):
+    uid, paid = message.from_user.id, message.successful_payment
+    with user_record(uid) as rec:
+        rec["premium_until"] = max(float(rec.get("premium_until") or 0),
+                                   paid.subscription_expiration_date or time.time() + AI_PREMIUM_PERIOD)
+        if paid.is_first_recurring or not paid.is_recurring:
+            rec.setdefault("ai", {})["charge"] = paid.telegram_payment_charge_id
+    LOGGER.info("Подписка на ИИ: %s, %s звёзд, платёж %s", uid, paid.total_amount, paid.telegram_payment_charge_id)
+    bot.send_message(message.chat.id, f"⭐ Безлимитный ИИ оплачен до {_ai_premium_date(uid)}. Управлять подпиской: /premium")
+
+
+@bot.callback_query_handler(func=lambda c: c.data == "premium_stop")
+def ai_premium_stop(call):
+    uid = call.from_user.id
+    charge = (load_user_record(uid).get("ai") or {}).get("charge")
+    if not charge:
+        bot.answer_callback_query(call.id, "Продление уже отключено", show_alert=True)
+        return
+    try:
+        bot.edit_user_star_subscription(uid, charge, is_canceled=True)
+    except ApiTelegramException as e:
+        log_exception("premium_stop", e, user_id=uid)
+        bot.answer_callback_query(call.id, "Не получилось отключить. Напишите в /paysupport", show_alert=True)
+        return
+    with user_record(uid) as rec:
+        rec["ai"].pop("charge", None)
+    bot.answer_callback_query(call.id, f"Продление отключено. Безлимит работает до {_ai_premium_date(uid)}", show_alert=True)
 
 
 def show_ai_menu(message, uid):
@@ -7463,6 +7524,8 @@ def start(message):
     payload = (message.text or "").split()[1:2]
     if payload == ["event"] and (halloween_active() or ev.is_event_finished(ev.HALLOWEEN)):
         show_halloween(message.chat.id, uid)
+    elif payload == ["premium"]:
+        show_ai_premium(message.chat.id, uid)
     elif payload == ["idea"] and message.chat.type == "private":
         start_idea_dialog(message.chat.id, uid)
     elif payload and payload[0].startswith("party_") and message.chat.type == "private":
@@ -9981,7 +10044,7 @@ def _start_info_kb():
     )
     return kb
 
-@bot.message_handler(commands=["support"])
+@bot.message_handler(commands=["support", "paysupport"])
 def support_command(message):
     bot.send_message(message.chat.id, _support_text(), reply_markup=_support_menu_kb())
 
@@ -10745,7 +10808,8 @@ def ai_inline(query):
             [types.InlineQueryResultArticle(
                 id="nope",
                 title=localized_text(uid, "⚠️ Лимит", "⚠️ Limit", "⚠️ Ліміт"),
-                input_message_content=types.InputTextMessageContent(err)
+                input_message_content=types.InputTextMessageContent(err),
+                reply_markup=_ai_premium_kb(uid),
             )],
             cache_time=1,
             is_personal=True
@@ -18123,7 +18187,6 @@ if __name__ == "__main__":
     if os.getenv("NET_DIAGNOSTIC", "0") == "1":
         Thread(target=_probe_upload_limit, daemon=True).start()
 
-    start_premium_watcher(bot)
     if WEBAPP_ENABLED:
         Thread(target=run_webapp_server, daemon=True).start()
     Thread(target=keep_alive, daemon=True).start()
