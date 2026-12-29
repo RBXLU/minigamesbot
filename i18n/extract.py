@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PY_FILES = ["bot.py", "business_triggers.py", "room_games.py", "core/events.py", "core/business.py",
             "core/casino.py", "quests.json"]
 UK_ONLY = re.compile(r"[ЇїІіЄєҐґ]")       # уже украинский вариант — переводить нечего
-JS_FILES = ["webapp/app.js", "webapp/index.html"]
+JS_FILES = ["webapp/app.js", "webapp/legacy.js", "webapp/index.html"]
 CYR = re.compile(r"[А-Яа-яЁёЇїІіЄєҐґ]")
 # Логи, ошибки и служебное — не для пользователя
 SKIP_CALLS = {"info", "warning", "error", "exception", "debug", "log_exception", "print",

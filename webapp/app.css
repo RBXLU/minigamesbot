@@ -1177,3 +1177,6 @@ body:not(.with-tabs) > .snow { display: none; }
 .petrik-stage.looking { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--good) 70%, transparent); }
 .petrik-eyes { position: absolute; top: 10px; right: 12px; font-size: 26px; opacity: 0; transform: scale(.6); transition: opacity .12s, transform .12s; }
 .petrik-stage.looking .petrik-eyes { opacity: 1; transform: scale(1); }
+.seg.many { grid-template-columns: repeat(6, 1fr) !important; }
+.many .seg-btn { grid-column: span 2; }
+.many .seg-btn:nth-child(n+4) { grid-column: span 3; }

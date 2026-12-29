@@ -224,6 +224,13 @@ function icon(name, className) {
   return node;
 }
 
+function mark(text) { return text; }
+
+function setLabel(node, text) {
+  node.textContent = mark(text);
+  return node;
+}
+
 function button(label, className, onClick) {
   const b = el('button', className || 'btn', label);
   b.addEventListener('click', event => {
@@ -242,7 +249,7 @@ function replay(node, className) {
 }
 
 function toast(text, ms) {
-  toastEl.textContent = text;
+  setLabel(toastEl, text);
   toastEl.hidden = false;
   replay(toastEl, 'toast');
   clearTimeout(toast._t);
@@ -254,9 +261,9 @@ function toast(text, ms) {
 // Настройки живут на устройстве: звук на телефоне и на компьютере бывает нужен разный.
 // Только язык хранится на сервере — он общий с ботом.
 const SETTINGS_KEY = 'minigames:settings';
-const SETTINGS = Object.assign({ volume: 2, haptics: true, ui: 'frames', winter: true }, readStored(SETTINGS_KEY));
-const LOOKS = { frames: 'Кадры', dendy: 'Dendy', telegram: 'Telegram', notebook: 'Тетрадь' };
-if (!LOOKS[SETTINGS.ui]) SETTINGS.ui = SETTINGS.ui === 'compact' ? 'telegram' : 'frames';
+const SETTINGS = Object.assign({ volume: 2, haptics: true, ui: 'frames', grid: 'classic', winter: true }, readStored(SETTINGS_KEY));
+const LOOKS = { frames: 'Кадры', dendy: 'Dendy', telegram: 'Telegram', notebook: 'Тетрадь', legacy: 'Легаси' };
+if (!LOOKS[SETTINGS.ui]) Object.assign(SETTINGS, { grid: SETTINGS.ui, ui: SETTINGS.ui === 'compact' ? 'telegram' : 'frames' });
 
 function readStored(key) {
   try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { return {}; }
@@ -580,7 +587,7 @@ function plural(n, one, few, many) {
 }
 
 function sectionTitle(root, title, sub) {
-  root.appendChild(el('div', 'section-title', title));
+  root.appendChild(el('div', 'section-title', mark(title)));
   if (sub) root.appendChild(el('div', 'section-sub', sub));
 }
 
@@ -1882,7 +1889,7 @@ function buildIdea(root) {
 
   const seg = el('div', 'seg');
   Object.entries(IDEA_KINDS).forEach(([kind, label]) => {
-    const b = el('button', 'seg-btn' + (draft.kind === kind ? ' on' : ''), label);
+    const b = el('button', 'seg-btn' + (draft.kind === kind ? ' on' : ''), mark(label));
     b.addEventListener('click', () => {
       draft.kind = kind;
       save();
@@ -1993,7 +2000,7 @@ function buildIdea(root) {
     data.ideas.forEach(item => {
       const row = el('div', 'list-row');
       row.appendChild(el('span', null, '#' + item.id + ' ' + item.title));
-      row.appendChild(el('b', null, IDEA_STATUS[item.status] || ''));
+      row.appendChild(el('b', null, mark(IDEA_STATUS[item.status] || '')));
       list.appendChild(row);
     });
     mine.appendChild(list);
@@ -2525,13 +2532,24 @@ function toggle(label, value, onPick) {
   return input;
 }
 
+function lookPicker() {
+  const seg = segmented(Object.entries(LOOKS), SETTINGS.ui, value => {
+    SETTINGS.ui = value;
+    saveSettings();
+    applyLook();
+    openSettings();
+  });
+  seg.classList.add('many');
+  return seg;
+}
+
 function buildSettings(root) {
   settingsBtnEl.hidden = true;
   const set = (key, value) => { SETTINGS[key] = value; saveSettings(); };
   const list = el('div', 'list');
   const lang = PROFILE && PROFILE.lang ? PROFILE.lang : I18N.lang;
 
-  settingRow(list, 'Вид', segmented(Object.entries(LOOKS), SETTINGS.ui, value => { set('ui', value); applyLook(); }),
+  settingRow(list, 'Вид', lookPicker(),
     'В Dendy и тетради тема из лавки меняет только цвет выделения');
   settingRow(list, 'Звук', segmented([[0, 'Выкл'], [1, 'Тихо'], [2, 'Средне'], [3, 'Громко']], SETTINGS.volume,
     value => { set('volume', value); sound('coin'); }));
@@ -2764,7 +2782,7 @@ function statusLine(root, text) {
 
 /** Показывает итог партии: текст + цвет + короткая вспышка, а победу — салютом. */
 function showOutcome(node, text, result) {
-  node.textContent = text;
+  setLabel(node, text);
   node.classList.toggle('win', result === 'wins');
   node.classList.toggle('lose', result === 'losses');
   replay(node, 'flash');
@@ -2811,6 +2829,10 @@ function makeBoard(root, cols, cellSize, gap) {
   if (gap) board.style.gap = gap + 'px';
   root.appendChild(board);
   return board;
+}
+
+function fitWidth(max, padding) {
+  return Math.min(screenEl.clientWidth - (padding || 32), max);
 }
 
 function fitCell(cols, max, padding) {
@@ -3222,7 +3244,7 @@ function cssVar(name) {
 /* Башня — блок ездит над вершиной, по нажатию падает, лишнее срезается */
 GAMES.tower = function (root, ctx) {
   const BH = 16, R = 130, H = 420;
-  const width = Math.min(screenEl.clientWidth - 32, 400);
+  const width = fitWidth(400);
   const [canvas, g] = hiDpiCanvas(width, H);
   canvas.className = 'tower-canvas';
   const wrap = el('div', 'tower-wrap');
@@ -3333,7 +3355,7 @@ GAMES.tower = function (root, ctx) {
 /* Порт Соника: бег сам, прыжок нажатием (в воздухе — ещё один), собираем кольца */
 GAMES.rings = function (root, ctx) {
   const H = 300, GROUND = H - 46, PX = 72, PW = 26, PH = 30;
-  const width = Math.min(screenEl.clientWidth - 32, 420);
+  const width = fitWidth(420);
   const [canvas, g] = hiDpiCanvas(width, H);
   canvas.className = 'rings-canvas';
   root.appendChild(canvas);
@@ -4096,7 +4118,7 @@ GAMES.checkers = function (root, ctx) {
 /* Мототрип: байк сверху на трёхполосной дороге. Бак пустеет — ловим канистры, объезжаем всё,
    что на дороге. Каждый километр — новый уровень и новая местность. */
 GAMES.moto = function (root, ctx) {
-  const W = Math.min(screenEl.clientWidth - 32, 400);
+  const W = fitWidth(400);
   const H = Math.max(420, Math.min(540, window.innerHeight - 300));
   const [canvas, g] = hiDpiCanvas(W, H);
   canvas.className = 'moto-canvas';
@@ -4778,7 +4800,7 @@ GAMES.plinko = function (root) {
   const MULTS = [25, 5, 2, 1.2, 0.6, 0.4, 0.6, 1.2, 2, 5, 25];
   const STEP = 150;                       // мс на один ряд штырьков
   const MAX_BALLS = 6;
-  const width = Math.min(screenEl.clientWidth - 32, 380);
+  const width = fitWidth(380);
   const gap = width / (ROWS + 2);
   const rowH = gap * 0.92;
   const top = gap * 0.9;
@@ -4980,7 +5002,7 @@ GAMES.synth = function (root) {
 
 /* Ракетка — когда взорвётся, знает только сервер */
 GAMES.rocket = function (root) {
-  const width = Math.min(screenEl.clientWidth - 32, 380);
+  const width = fitWidth(380);
   const height = 250;
   const [canvas, g] = hiDpiCanvas(width, height);
   canvas.className = 'rocket-sky';
@@ -5060,7 +5082,7 @@ GAMES.rocket = function (root) {
       finalX = null;
       t0 = performance.now() - view.elapsed * 1000;
       sky.className = 'rocket-wrap flying';
-      main.textContent = 'Забрать';
+      setLabel(main, 'Забрать');
       main.classList.add('cashout');
       picker.el.hidden = true;
       if (!poll) poll = setInterval(check, 700);
@@ -5082,7 +5104,7 @@ GAMES.rocket = function (root) {
       replay(sky, 'shake');
     }
     status.style.whiteSpace = 'pre-line';
-    main.textContent = 'Запустить';
+    setLabel(main, 'Запустить');
     main.classList.remove('cashout');
     picker.el.hidden = false;
     picker.refresh();
@@ -5121,7 +5143,7 @@ GAMES.rocket = function (root) {
       busy = false;
     }
   });
-  main.textContent = 'Запустить';
+  setLabel(main, 'Запустить');
   root.insertBefore(main, picker.el);
   bindKeys({ ' ': () => main.click(), Enter: () => main.click() });
   // Полёт, начатый до закрытия приложения, продолжается
@@ -5135,8 +5157,8 @@ GAMES.rocket = function (root) {
 GAMES.roulette = function (root) {
   const CHAMBERS = 6;
   const table = el('div', 'rr-table');
-  const you = el('div', 'rr-seat', 'Вы');
-  const botSeat = el('div', 'rr-seat', 'Бот');
+  const you = setLabel(el('div', 'rr-seat'), 'Вы');
+  const botSeat = setLabel(el('div', 'rr-seat'), 'Бот');
   const drum = el('div', 'rr-drum');
   const chambers = Array.from({ length: CHAMBERS }, (_, i) => {
     const c = el('i', 'rr-chamber');
@@ -5300,11 +5322,11 @@ GAMES.wordle = function (root, ctx) {
     current = '';
     if (won) {
       over = true;
-      status.textContent = 'Победа!';
+      setLabel(status, 'Победа!');
       ctx.finish('wins', { score: attempts.length + '/6' });
     } else if (attempts.length >= 6) {
       over = true;
-      status.textContent = 'Слово было: ' + target.toUpperCase();
+      setLabel(status, 'Слово было: ' + target.toUpperCase());
       ctx.finish('losses');
     }
     render();
@@ -5773,7 +5795,7 @@ GAMES.tetris = function (root, ctx) {
 
 /* Flappy Bird */
 GAMES.flappy = function (root, ctx) {
-  const width = Math.min(screenEl.clientWidth - 32, 360);
+  const width = fitWidth(360);
   const height = 420;
   const canvas = el('canvas');
   canvas.width = width;
@@ -5844,7 +5866,7 @@ GAMES.flappy = function (root, ctx) {
 
 /* Пинг-понг против бота */
 GAMES.pong = function (root, ctx) {
-  const width = Math.min(screenEl.clientWidth - 32, 360);
+  const width = fitWidth(360);
   const height = 380;
   const canvas = el('canvas');
   canvas.width = width;
@@ -6018,7 +6040,7 @@ GAMES.combogame = function (root, ctx) {
     else if (BEATS[key] === botKey) { mine += 1; line = 'Раунд ваш'; }
     else { theirs += 1; line = 'Раунд за ботом'; }
 
-    status.textContent = `${CHOICES[key]} против ${CHOICES[botKey]}\n${line}`;
+    setLabel(status, `${CHOICES[key]} против ${CHOICES[botKey]}\n${line}`);
     status.style.whiteSpace = 'pre-line';
     log.textContent = `Счёт ${mine} : ${theirs}`;
 
@@ -6214,6 +6236,8 @@ function applyLook() {
   if (tg) applyTheme();
   if (palette) root.setAttribute('data-forced-dark', SETTINGS.ui === 'dendy' ? 'yes' : 'no');
   root.setAttribute('data-ui', SETTINGS.ui);
+  root.setAttribute('data-grid', SETTINGS.grid);
+  document.querySelectorAll('[data-css]').forEach(link => { link.media = (link.dataset.css === 'legacy') === (SETTINGS.ui === 'legacy') ? 'all' : 'none'; });
   root.setAttribute('data-skin', skin ? PROFILE.theme : 'classic');
   const vars = Object.assign({}, skin, palette, palette && skin && { '--accent': mix(skin['--accent'], '#000000', SETTINGS.ui === 'dendy' ? 0 : 0.3) });
   Object.entries(vars).forEach(([key, value]) => root.style.setProperty(key, value));
@@ -6243,13 +6267,13 @@ async function boot() {
   try {
     setLayout(storedLayout() || detectDevice(), false);
     applyViewport();
+    applyLook();
     window.addEventListener('resize', applyViewport);
 
     if (tg) {
       tg.ready();
       tg.expand();
       if (tg.BackButton) tg.BackButton.onClick(goHome);
-      applyLook();
       if (tg.onEvent) {
         tg.onEvent('themeChanged', applyLook);
         tg.onEvent('viewportChanged', applyViewport);
@@ -6300,4 +6324,4 @@ async function boot() {
   }
 }
 
-boot();
+document.addEventListener('DOMContentLoaded', boot);
