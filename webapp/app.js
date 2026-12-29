@@ -254,7 +254,9 @@ function toast(text, ms) {
 // Настройки живут на устройстве: звук на телефоне и на компьютере бывает нужен разный.
 // Только язык хранится на сервере — он общий с ботом.
 const SETTINGS_KEY = 'minigames:settings';
-const SETTINGS = Object.assign({ volume: 2, haptics: true, ui: 'classic', winter: true }, readStored(SETTINGS_KEY));
+const SETTINGS = Object.assign({ volume: 2, haptics: true, ui: 'frames', winter: true }, readStored(SETTINGS_KEY));
+const LOOKS = { frames: 'Кадры', dendy: 'Dendy', telegram: 'Telegram', notebook: 'Тетрадь' };
+if (!LOOKS[SETTINGS.ui]) SETTINGS.ui = SETTINGS.ui === 'compact' ? 'telegram' : 'frames';
 
 function readStored(key) {
   try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { return {}; }
@@ -582,6 +584,17 @@ function sectionTitle(root, title, sub) {
   if (sub) root.appendChild(el('div', 'section-sub', sub));
 }
 
+/** Значок строки: кадр из игры в виде «Кадры», в остальных эмодзи. */
+function cover(key, emoji) {
+  const game = CFG.games.find(g => g[0] === key);
+  const node = el('span', 'cover', game ? game[2] : emoji);
+  if (!game || SETTINGS.ui !== 'frames') return node;
+  const img = el('img');
+  Object.assign(img, { src: `frames/${key}.webp?v=1`, alt: '', loading: 'lazy' });
+  node.replaceChildren(img);
+  return node;
+}
+
 function gameTile(key, emoji, name, note, onClick) {
   const tile = el('button', 'tile');
   tile.append(cover(key, emoji), el('span', 'tile-name', name));
@@ -590,9 +603,9 @@ function gameTile(key, emoji, name, note, onClick) {
   return tile;
 }
 
-function gameGrid(root, title, sub, tiles) {
+function gameGrid(root, title, sub, tiles, kind) {
   sectionTitle(root, title, sub);
-  const grid = el('div', 'grid');
+  const grid = el('div', 'grid ' + (kind || ''));
   grid.append(...tiles);
   root.appendChild(grid);
 }
@@ -600,6 +613,7 @@ function gameGrid(root, title, sub, tiles) {
 function gameNote(key) {
   if (CFG.until[key]) return `${trText('до')} ${CFG.until[key]}`;
   const best = PROFILE && PROFILE.records[key];
+  if (SETTINGS.ui !== 'frames') return best ? String(best) : '';
   if (best) return `${trText('рекорд')} ${best}`;
   const played = PROFILE && PROFILE.game_stats[key] ? PROFILE.game_stats[key].played : 0;
   return played ? played + ' ' + plural(played, 'партия', 'партии', 'партий') : '';
@@ -625,19 +639,22 @@ function progressBar(label, value, total, good) {
 function buildHome(root) {
   const tile = ([key, name, emoji]) => gameTile(key, emoji, name, gameNote(key), () => openGame(key, name));
   const plays = key => (PROFILE && PROFILE.game_stats[key] ? PROFILE.game_stats[key].played : 0);
-  const often = CFG.games.filter(game => plays(game[0])).sort((a, b) => plays(b[0]) - plays(a[0])).slice(0, 4);
+  const often = CFG.games.filter(game => plays(game[0])).sort((a, b) => plays(b[0]) - plays(a[0])).slice(0, 3);
+  const total = CFG.games.length;
 
+  if (SETTINGS.ui === 'dendy') root.appendChild(el('div', 'home-head', `${total} ${plural(total, 'игра', 'игры', 'игр')} в 1`));
+  if (SETTINGS.ui === 'notebook') root.appendChild(el('div', 'home-head', 'Содержание'));
   buildEvents(root);
-  if (often.length > 1) gameGrid(root, 'Часто играете', '', often.map(tile));
+  if (often.length > 2) gameGrid(root, 'Часто играете', '', often.map(tile), 'often');
   HOME_SECTIONS.forEach(([title, categories]) =>
     gameGrid(root, title, '', CFG.games.filter(game => categories.includes(game[3])).map(tile)));
-  gameGrid(root, 'Онлайн', '', ONLINE_GAMES.map(([key, name, emoji]) => gameTile(key, emoji, name, '', () => openOnline(key)))
-    .concat(gameTile('draw', '🎨', 'Рисовалка', '', () => openDraw())));
+  gameGrid(root, 'Онлайн', '', ONLINE_GAMES.map(([key, name, emoji]) => gameTile(null, emoji, name, '', () => openOnline(key)))
+    .concat(gameTile(null, '🎨', 'Рисовалка', '', () => openDraw())), 'rows');
   gameGrid(root, 'С друзьями в чате', 'Бот отправит приглашение в чат, который вы выберете',
-    CFG.chat_only.map(([key, name, emoji, query]) => gameTile(key, emoji, name, '', () => openChatGame(name, query))));
+    CFG.chat_only.map(([, name, emoji, query]) => gameTile(null, emoji, name, '', () => openChatGame(name, query))), 'rows');
 
   const list = el('div', 'list feedback');
-  listRow(list, cover('idea'), 'Предложить игру', 'Лучшие идеи появляются в боте', null, openIdea);
+  listRow(list, cover(null, '💡'), 'Предложить игру', 'Лучшие идеи появляются в боте', null, openIdea);
   root.appendChild(list);
 }
 
@@ -1347,7 +1364,7 @@ function syncSubscription(manual) {
 function buildSubscribe(root) {
   const info = subscriptionInfo() || {};
   const box = el('div', 'maint');
-  box.appendChild(cover('channel'));
+  box.appendChild(cover(null, '📣'));
   box.appendChild(el('h1', null, 'Подпишитесь на канал'));
   box.appendChild(el('p', null,
     'Все игры бесплатные — мы просим только подписаться на наш канал. ' +
@@ -1744,7 +1761,7 @@ function openLink(url) {
 function buildMaintenance(root) {
   const info = maintenanceInfo() || {};
   const box = el('div', 'maint');
-  box.appendChild(cover('tools'));
+  box.appendChild(cover(null, '🛠'));
   box.appendChild(el('h1', null, 'Мы на технических работах'));
   box.appendChild(el('p', null,
     'Ненадолго закрылись, чтобы сделать игры ещё лучше. Новую партию сейчас не начать, ' +
@@ -1986,7 +2003,7 @@ function buildIdea(root) {
 function showIdeaThanks(out) {
   openScreen('Спасибо!', true, root => {
     const box = el('div', 'maint');
-    box.appendChild(cover('idea'));
+    box.appendChild(cover(null, '💡'));
     box.appendChild(el('h1', null, 'Идея у команды!'));
     box.appendChild(el('p', null, 'Предложение #' + out.id + ' «' + out.title + '» отправлено. ' +
       'Мы читаем каждое — и если возьмём его в работу, бот обязательно напишет вам.'));
@@ -2066,26 +2083,26 @@ async function takeGift() {
 function buildEvents(root) {
   const list = el('div', 'list events');
   const info = maintenanceInfo();
-  if (info && info.admin) listRow(list, cover('tools'), 'Идут тех. работы', 'Игроки видят заглушку, вам играть можно');
+  if (info && info.admin) listRow(list, cover(null, '🛠'), 'Идут тех. работы', 'Игроки видят заглушку, вам играть можно');
   const { halloween, anniversary, newyear, year } = (PROFILE && PROFILE.events) || {};
   const boost = PROFILE && PROFILE.boost;
   if (year && year.active && PROFILE.games_total) {
-    listRow(list, cover('year'), `${trText('Итоги')} ${year.year}`, 'Ваши партии, победы и любимая игра', null, openYear);
+    listRow(list, cover(null, '📊'), `${trText('Итоги')} ${year.year}`, 'Ваши партии, победы и любимая игра', null, openYear);
   }
   if (newyear && newyear.active) {
-    listRow(list, cover('advent'), 'Адвент-календарь',
+    listRow(list, cover(null, '🎁'), 'Адвент-календарь',
       newyear.opened_today ? 'Следующая ячейка завтра' : `${trText('Ячейка')} ${newyear.day} ${trText('ещё закрыта')}`, null, openAdvent);
   } else if (newyear && newyear.shop_open) {
-    listRow(list, cover('advent'), 'Новогодняя лавка', 'Работает до 7 января', null, openAdvent);
+    listRow(list, cover(null, '🎁'), 'Новогодняя лавка', 'Работает до 7 января', null, openAdvent);
   }
   if (anniversary && anniversary.gift_available) {
-    listRow(list, cover('cake'), 'Нам 1 год!', 'Монеты и рамка «1 год» в подарок', null, takeGift);
+    listRow(list, cover(null, '🎂'), 'Нам 1 год!', 'Монеты и рамка «1 год» в подарок', null, takeGift);
   }
   if (halloween && halloween.active) {
-    listRow(list, cover('pumpkin'), 'Ночь тыкв', 'Тыквы за каждую партию, лавка и общая цель', null, () => openChatCommand('/event'));
+    listRow(list, cover(null, '🎃'), 'Ночь тыкв', 'Тыквы за каждую партию, лавка и общая цель', null, () => openChatCommand('/event'));
   }
   if (boost && boost.count < boost.max) {
-    listRow(list, cover('boost'), `${boost.bonus} 🪙 ${trText('за голос')}`,
+    listRow(list, cover(null, '⚡'), `${boost.bonus} 🪙 ${trText('за голос')}`,
       `${trText('Голоса Premium за наш канал')}: ${boost.count} ${trText('из')} ${boost.max}`, boostButton(boost));
   }
   if (!list.children.length) return;
@@ -2299,7 +2316,7 @@ function yearSlides(root, d) {
     }],
     ['#ff7a6b', d.top.length, s => {
       s.appendChild(el('div', 'year-label', 'Любимая игра'));
-      s.appendChild(cover(d.top[0].key, '🎮'));
+      s.appendChild(cover(d.top[0].key));
       s.appendChild(el('div', 'year-title', d.top[0].title));
       facts(s, d.top.map(g => [num(g.played), g.title]));
     }],
@@ -2417,7 +2434,7 @@ function buildProfile(root) {
   if (played.length) {
     sectionTitle(root, 'Любимые игры');
     const list = el('div', 'list');
-    played.slice(0, 8).forEach(([key, row]) => listRow(list, cover(key, '🎮'), names[key] || key,
+    played.slice(0, 8).forEach(([key, row]) => listRow(list, cover(key), names[key] || key,
       row.wins ? row.wins + ' ' + plural(row.wins, 'победа', 'победы', 'побед') : '',
       row.played + ' ' + plural(row.played, 'партия', 'партии', 'партий')));
     root.appendChild(list);
@@ -2470,14 +2487,10 @@ function openRecords(game, name) {
 
 /* ---------- настройки ---------- */
 
-function applyUiStyle() {
-  document.documentElement.setAttribute('data-ui', ['compact', 'arcade'].includes(SETTINGS.ui) ? SETTINGS.ui : 'classic');
-}
-
 /** Переключатель из нескольких вариантов. */
 function segmented(options, current, onPick) {
   const seg = el('div', 'seg');
-  seg.style.gridTemplateColumns = `repeat(${options.length}, 1fr)`;
+  seg.style.gridTemplateColumns = `repeat(${options.length}, auto)`;
   options.forEach(([value, label]) => {
     const b = el('button', 'seg-btn' + (value === current ? ' on' : ''), label);
     b.addEventListener('click', () => {
@@ -2518,6 +2531,8 @@ function buildSettings(root) {
   const list = el('div', 'list');
   const lang = PROFILE && PROFILE.lang ? PROFILE.lang : I18N.lang;
 
+  settingRow(list, 'Вид', segmented(Object.entries(LOOKS), SETTINGS.ui, value => { set('ui', value); applyLook(); }),
+    'В Dendy и тетради тема из лавки меняет только цвет выделения');
   settingRow(list, 'Звук', segmented([[0, 'Выкл'], [1, 'Тихо'], [2, 'Средне'], [3, 'Громко']], SETTINGS.volume,
     value => { set('volume', value); sound('coin'); }));
   settingRow(list, 'Вибрация', toggle('Вибрация', SETTINGS.haptics, value => set('haptics', value)));
@@ -2528,8 +2543,6 @@ function buildSettings(root) {
       await loadLang(value);
     }
   }), 'Сменится и в чате с ботом');
-  settingRow(list, 'Список игр', segmented([['classic', 'Сетка'], ['compact', 'Строки'], ['arcade', 'Крупно']], SETTINGS.ui,
-    value => { set('ui', value); applyUiStyle(); }));
   settingRow(list, 'Раскладка', segmented([['mobile', 'Телефон'], ['desktop', 'Широкий экран']], currentLayout(),
     value => setLayout(value, true)), 'На широком экране играть можно с клавиатуры');
   if (isWinter()) {
@@ -4691,7 +4704,7 @@ GAMES.moto = function (root, ctx) {
     const step = font => (font ? parseInt(font.split(' ')[1], 10) + 12 : 10);
     let y = H / 2 - lines.reduce((sum, [font]) => sum + step(font), 0) / 2;
     lines.forEach(([font, text]) => {
-      if (font) { g.font = font; g.fillText(text, W / 2, y + step(font) / 2); }
+      if (font) { g.font = font; g.fillText(text, W / 2, y + step(font) / 2, W - 24); }
       y += step(font);
     });
   }
@@ -5257,6 +5270,7 @@ GAMES.wordle = function (root, ctx) {
         cell.style.height = '46px';
         if (attempt) {
           cell.style.background = COLORS[attempt.marks[i]];
+          cell.style.color = '#fff';
           if (row === attempts.length - 1) {
             cell.classList.add('pop');
             cell.style.animationDelay = i * 80 + 'ms';
@@ -5441,7 +5455,7 @@ GAMES.minesweeper = function (root, ctx) {
       cell.style.height = cellSize + 'px';
       cell.style.fontSize = Math.round(cellSize * 0.45) + 'px';
       if (revealed.has(index)) {
-        cell.style.background = 'rgba(255,255,255,.08)';
+        cell.style.background = 'var(--opened)';
         cell.textContent = board[r][c] === -1 ? '💣' : (board[r][c] || '');
         cell.classList.add('pop');
       } else if (flags.has(index)) {
@@ -5472,7 +5486,7 @@ GAMES.minesweeper = function (root, ctx) {
 /* 2048 */
 GAMES.g2048 = function (root, ctx) {
   const COLORS = {
-    0: '#2b3945', 2: '#5c4b3a', 4: '#6b543c', 8: '#8a5a2b', 16: '#a2622a',
+    2: '#5c4b3a', 4: '#6b543c', 8: '#8a5a2b', 16: '#a2622a',
     32: '#b45f28', 64: '#c9a227', 128: '#c9a227', 256: '#2f6f9f',
     512: '#2f6f9f', 1024: '#6f4b9f', 2048: '#4caf7d'
   };
@@ -5556,10 +5570,10 @@ GAMES.g2048 = function (root, ctx) {
     status.textContent = 'Очки: ' + score;
     gridEl.innerHTML = '';
     board.flat().forEach((value, i) => {
-      const cell = el('div', 'cell', value || '');
+      const cell = el('div', value ? 'cell num' : 'cell', value || '');
       cell.style.height = cellSize + 'px';
       cell.style.fontSize = Math.round(cellSize * (value > 999 ? 0.28 : 0.36)) + 'px';
-      cell.style.background = COLORS[value] || '#6f4b9f';
+      cell.style.background = value ? COLORS[value] || '#6f4b9f' : 'var(--empty)';
       if (value && value !== previous[i]) cell.classList.add('pop');
       gridEl.appendChild(cell);
     });
@@ -5597,7 +5611,7 @@ GAMES.snake = function (root, ctx) {
         if (headIndex === 0) cell.style.background = '#4caf7d';
         else if (headIndex > 0) cell.style.background = '#3d8b5f';
         else if (food && food[0] === x && food[1] === y) cell.style.background = '#e5695b';
-        else cell.style.background = '#232f3b';
+        else cell.style.background = 'var(--empty)';
         gridEl.appendChild(cell);
       }
     }
@@ -5742,7 +5756,7 @@ GAMES.tetris = function (root, ctx) {
     view.flat().forEach(value => {
       const cell = el('div', 'cell');
       cell.style.height = cellSize + 'px';
-      cell.style.background = value ? COLORS[value - 1] : '#232f3b';
+      cell.style.background = value ? COLORS[value - 1] : 'var(--empty)';
       gridEl.appendChild(cell);
     });
   }
@@ -6155,12 +6169,12 @@ GAMES.poker = function (root) {
 function applyTheme() {
   const params = (tg && tg.themeParams) || {};
   const root = document.documentElement;
-  const light = (tg && tg.colorScheme) === 'light';
+  const light = (tg && tg.colorScheme) === 'light', grouped = light && SETTINGS.ui === 'telegram';
   root.setAttribute('data-forced-dark', light ? 'no' : 'yes');
 
   const map = {
-    '--bg': params.bg_color,
-    '--card': params.secondary_bg_color,
+    '--bg': grouped ? params.secondary_bg_color : params.bg_color,
+    '--card': grouped ? params.bg_color : params.secondary_bg_color,
     '--text': params.text_color,
     '--muted': params.hint_color,
     '--accent': params.button_color
@@ -6175,11 +6189,6 @@ function applyTheme() {
     root.style.setProperty('--line', light ? 'rgba(16,32,48,.1)' : 'rgba(255,255,255,.08)');
   }
   // --accent-2 не берём из темы: тёплый второй цвет остаётся одинаковым у всех
-
-  try {
-    if (tg.setHeaderColor && params.bg_color) tg.setHeaderColor(params.bg_color);
-    if (tg.setBackgroundColor && params.bg_color) tg.setBackgroundColor(params.bg_color);
-  } catch (e) { /* старые клиенты не умеют менять цвета */ }
 }
 
 /* Темы из лавки красят акценты поверх цветов Telegram; «Dark» ещё и затемняет фон */
@@ -6191,16 +6200,28 @@ const SKINS = {
   anniversary: { '--accent': '#f0609a', '--accent-2': '#ffb84d' },
   winter: { '--accent': '#5fb8ff', '--accent-2': '#e9c46a', '--bg': '#0b1422', '--card': '#122034', '--card-2': '#1a2c45', '--text': '#eef4fb', '--muted': '#8ea3bb', '--line': 'rgba(160,200,255,.1)', '--raise': '16%' }
 };
-const SKIN_KEYS = Array.from(new Set(Object.values(SKINS).flatMap(Object.keys)));
+const PALETTES = {
+  dendy: { '--accent': '#f8b800', '--accent-2': '#3cbcfc', '--bg': '#000000', '--card': '#000000', '--card-2': '#1c1c1c', '--text': '#fcfcfc', '--muted': '#8c8c8c', '--line': '#3a3a3a', '--raise': '22%' },
+  notebook: { '--accent': '#c62f2f', '--accent-2': '#22388f', '--bg': '#fbfaf4', '--card': '#fffefa', '--card-2': '#eceef4', '--text': '#22388f', '--muted': '#6672a6', '--line': '#c5d8ea', '--raise': '0%' }
+};
+const LOOK_KEYS = Array.from(new Set([...Object.values(SKINS), ...Object.values(PALETTES)].flatMap(Object.keys)));
 
-/** Цвета Telegram + тема игрока. Зовём при смене любой из них. */
+/** Цвета Telegram, тема игрока и вид из настроек. */
 function applyLook() {
   const root = document.documentElement;
-  SKIN_KEYS.forEach(key => root.style.removeProperty(key));
+  const skin = SKINS[PROFILE && PROFILE.theme], palette = PALETTES[SETTINGS.ui];
+  LOOK_KEYS.forEach(key => root.style.removeProperty(key));
   if (tg) applyTheme();
-  const skin = SKINS[PROFILE && PROFILE.theme];
+  if (palette) root.setAttribute('data-forced-dark', SETTINGS.ui === 'dendy' ? 'yes' : 'no');
+  root.setAttribute('data-ui', SETTINGS.ui);
   root.setAttribute('data-skin', skin ? PROFILE.theme : 'classic');
-  if (skin) Object.entries(skin).forEach(([key, value]) => root.style.setProperty(key, value));
+  const vars = Object.assign({}, skin, palette, palette && skin && { '--accent': mix(skin['--accent'], '#000000', SETTINGS.ui === 'dendy' ? 0 : 0.3) });
+  Object.entries(vars).forEach(([key, value]) => root.style.setProperty(key, value));
+  const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
+  try {
+    tg.setHeaderColor(bg);
+    tg.setBackgroundColor(bg);
+  } catch (e) { /* старые клиенты не умеют менять цвета */ }
 }
 
 function mix(hex, target, amount) {
@@ -6221,7 +6242,6 @@ function mix(hex, target, amount) {
 async function boot() {
   try {
     setLayout(storedLayout() || detectDevice(), false);
-    applyUiStyle();
     applyViewport();
     window.addEventListener('resize', applyViewport);
 

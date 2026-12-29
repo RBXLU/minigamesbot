@@ -102,7 +102,8 @@ def create_app(bot_token, dataset_provider, profile_provider, result_handler, al
 
     @app.route("/<path:filename>")
     def static_files(filename):
-        return send_from_directory(STATIC_DIR, filename)
+        heavy = filename.startswith(("frames/", "fonts/"))
+        return send_from_directory(STATIC_DIR, filename, max_age=86400 if heavy else None)
 
     @app.route("/health")
     def health():

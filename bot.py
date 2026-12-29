@@ -533,7 +533,7 @@ WHATS_NEW_RELEASES = {
             "👥 В группе с ботом напишите /ai и вопрос или ответьте этой командой на сообщение, фото или файл.",
             "🔄 Под ответом есть кнопки: ещё вариант, короче, подробнее и новый диалог.",
             "⭐ 10 вопросов в день бесплатно, безлимит — 50 звёзд в месяц. /premium",
-            "🎮 Новый вид Mini App: у каждой игры своя обложка, меньше лишнего на экране, лавка и профиль стали понятнее.",
+            "🎮 У Mini App теперь четыре вида: кадры из игр, Dendy, Telegram и школьная тетрадь. Выберите в настройках.",
         ],
         "en": [
             "🤖 New AI mode: just type your question in the chat with the bot, no command needed. "
@@ -544,7 +544,7 @@ WHATS_NEW_RELEASES = {
             "👥 In a group with the bot, send /ai and your question, or reply with it to a message, photo or file.",
             "🔄 Buttons under the answer: another version, shorter, more detail and new chat.",
             "⭐ 10 questions a day for free, or go unlimited for 50 Stars a month. /premium",
-            "🎮 The Mini App has a new look: every game has its own cover, less clutter, a clearer shop and profile.",
+            "🎮 The Mini App now has four looks: game screens, Dendy, Telegram and a school notebook. Pick one in settings.",
         ],
         "uk": [
             "🤖 Новий ШІ-режим: пишіть запитання просто в чат із ботом, команда не потрібна. ШІ пам'ятає розмову. /ai",
@@ -554,7 +554,7 @@ WHATS_NEW_RELEASES = {
             "👥 У групі з ботом напишіть /ai і запитання або дайте цією командою відповідь на повідомлення, фото чи файл.",
             "🔄 Під відповіддю є кнопки: ще варіант, коротше, докладніше й новий діалог.",
             "⭐ 10 запитань на день безкоштовно, безліміт — 50 зірок на місяць. /premium",
-            "🎮 Новий вигляд Mini App: у кожної гри своя обкладинка, менше зайвого на екрані, крамничка і профіль стали зрозумілішими.",
+            "🎮 У Mini App тепер чотири вигляди: кадри з ігор, Dendy, Telegram і шкільний зошит. Оберіть у налаштуваннях.",
         ],
     },
     "2.2.0": {
@@ -16611,7 +16611,7 @@ def _webapp_apply_result(user_id, tg_user, payload):
 # ------------------------- игры на удачу на сервере -------------------------
 # Ставка списывается при начале раздачи и выплачивается сервером: закрыть
 # приложение, увидев плохие карты, бесполезно — ставка уже в банке.
-webapp_tables = BoundedGames(previews=False)     # uid -> {"game", "bet", "state", "session"}
+webapp_tables = BoundedGames(previews=False)     # (uid, game) -> {"game", "bet", "state", "session"}
 webapp_rounds = BoundedGames(previews=False)     # "uid:игра" -> раунд ракетки или рулетки
 
 
@@ -16784,7 +16784,7 @@ def _roulette_view(rnd, shots):
 
 
 def _webapp_card_table(uid, game, action, payload):
-    table = webapp_tables.get(uid)
+    table = webapp_tables.get((uid, game))
     if action == "start":
         if table and table["state"]["status"] == "playing":
             # Незаконченная раздача продолжается, новую ставку не берём.
@@ -16797,9 +16797,9 @@ def _webapp_card_table(uid, game, action, payload):
             raise ValueError("not enough coins")
         state = casino.bj_new() if game == "blackjack" else casino.poker_new()
         table = {"game": game, "bet": bet, "state": state, "session": short_id(), "win": 0}
-        webapp_tables[uid] = table
+        webapp_tables[uid, game] = table
     else:
-        if not table or table["game"] != game:
+        if not table:
             raise ValueError("no active hand")
         state = table["state"]
         if game == "blackjack" and action in ("hit", "stand"):
