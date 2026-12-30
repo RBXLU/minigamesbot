@@ -11719,6 +11719,25 @@ def ai_callback(call):
     bot.answer_callback_query(call.id, refusal, show_alert=bool(refusal))
 
 
+def _ttt_win_line(board, symbol):
+    for a, b, c in TTT_WIN_PATTERNS:
+        if board[a] == board[b] == board[c] == symbol:
+            return (a, b, c)
+    return None
+
+
+def _ttt_restart_kb(gid):
+    kb = types.InlineKeyboardMarkup()
+    kb.add(types.InlineKeyboardButton("🔁 Сыграть ещё", callback_data=f"ttt_restart_{gid}"))
+    return kb
+
+
+def _ttt_show_board(call, gid, game, prefix="", finished=False, highlight=()):
+    text = prefix + ttt_render_header(game, finished=finished) + ttt_render_board(game["board"], highlight)
+    kb = _ttt_restart_kb(gid) if finished else ttt_build_keyboard(gid, game["board"])
+    bot.edit_message_text(text, inline_message_id=call.inline_message_id, reply_markup=kb)
+
+
 @bot.callback_query_handler(func=lambda c: c.data.startswith("ttt_join_"))
 def ttt_join(call):
     _track_callback_game_play(call)
