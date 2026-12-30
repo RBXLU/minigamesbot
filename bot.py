@@ -6492,7 +6492,7 @@ class _AiMessage:
             _ai_call(self._edit, text, kb)
         except Exception as e:
             LOGGER.info("Rich-ответ ИИ не ушёл, правлю текстом: %s", e)
-            _ai_call(_original_edit_text, text=text[:4096], reply_markup=kb, **self.where)
+            _ai_call(_original_edit_text, text=text[:4096], **self.where)
 
 
 def _ai_answer_kb():
@@ -11695,7 +11695,7 @@ def _ai_inline_start(uid, rid, where):
             (rec.get("pending") or {}).pop(rid, None)
 
     more = types.InlineKeyboardMarkup()
-    more.add(types.InlineKeyboardButton("💬 Задать свой вопрос", switch_inline_query_current_chat=""))
+    more.add(_InlineMenuButton("💬 Задать свой вопрос", switch_inline_query_current_chat=""))
     out = _AiMessage(uid, head=ai_core.quote(req["q"]) + "\n\n", kb=more, retry=_ai_prompt_kb(uid, rid), **where)
     return _ai_start(uid, req["q"], out.wait, done=done)
 
