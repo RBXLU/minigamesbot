@@ -597,7 +597,7 @@ function cover(key, emoji) {
   const node = el('span', 'cover', game ? game[2] : emoji);
   if (!game || SETTINGS.ui !== 'frames') return node;
   const img = el('img');
-  Object.assign(img, { src: `frames/${key}.webp?v=1`, alt: '', loading: 'lazy' });
+  Object.assign(img, { src: `frames/${key}.webp?v=2`, alt: '', loading: 'lazy' });
   node.replaceChildren(img);
   return node;
 }
@@ -845,6 +845,7 @@ function openOnline(game, joinCode) {
       const mine = view.me === 0 ? 'X' : 'O';
       view.board.forEach((mark, i) => {
         const cell = el('button', 'cell', mark === 'X' ? '❌' : mark === 'O' ? '⭕' : '');
+        cell.ariaLabel = square(i, 3, cell.textContent);
         cell.style.height = size + 'px';
         cell.style.fontSize = Math.round(size * 0.5) + 'px';
         if (view.last.includes(i)) cell.classList.add('pop');
@@ -874,6 +875,7 @@ function openOnline(game, joinCode) {
         if (view.last.includes(i)) cell.classList.add('last');
         if (targets.has(i)) cell.classList.add('target');
         const p = view.board[i];
+        cell.ariaLabel = square(i, 8, p && (CHECKERS.side(p) === 'w' ? '⚪' : '⚫'));
         if (p) {
           const man = el('span', 'ck-piece ' + (CHECKERS.side(p) === 'w' ? 'white' : 'black'));
           if (CHECKERS.isKing(p)) man.appendChild(icon('crown'));
@@ -1010,6 +1012,7 @@ function drawPad(root) {
     colors.appendChild(b);
   });
   const rubber = el('button', 'draw-color draw-eraser');
+  rubber.ariaLabel = 'Ластик';
   rubber.appendChild(icon('eraser'));
   rubber.addEventListener('click', () => { eraser = true; pick(rubber, tools); haptic('tap'); });
   colors.appendChild(rubber);
@@ -1022,8 +1025,12 @@ function drawPad(root) {
     b.addEventListener('click', () => { size = s; pick(b, sizes); haptic('tap'); });
     sizes.appendChild(b);
   });
-  sizes.appendChild(button('', 'draw-size', () => { strokes.pop(); redraw(); }, 'rotate-left'));
-  sizes.appendChild(button('', 'draw-size', () => { strokes.length = 0; redraw(); }, 'trash'));
+  [['rotate-left', 'Отменить', () => strokes.pop()], ['trash', 'Очистить', () => { strokes.length = 0; }]].forEach(([name, label, act]) => {
+    const b = button('', 'draw-size', () => { act(); redraw(); });
+    b.ariaLabel = label;
+    b.appendChild(icon(name));
+    sizes.appendChild(b);
+  });
   tools.appendChild(colors);
   tools.appendChild(sizes);
   root.appendChild(tools);
@@ -2716,7 +2723,10 @@ function openGame(key, name) {
     if (RECORD_GAMES[key]) recordBar(root, key, name);
     if (CFG.until[key]) root.appendChild(el('div', 'game-note', `${trText('Временная игра, до')} ${CFG.until[key]}`));
     if (CFG.game_notes && CFG.game_notes[key]) root.appendChild(el('div', 'game-note', CFG.game_notes[key]));
-    return builder(root, ctx);
+    const stop = builder(root, ctx);
+    const bets = root.querySelector('.bets'), main = bets && bets.previousElementSibling;
+    if (main && SETTINGS.ui !== 'legacy' && (main.matches('.btn') || main.querySelector('.btn'))) bets.after(main);
+    return stop;
   });
 }
 
@@ -2764,7 +2774,8 @@ function keyboard(container, rows, onKey, isUsed) {
     row.forEach(item => {
       const [label, value, extraClass] = Array.isArray(item) ? item : [item.toUpperCase(), item, ''];
       const key = el('button', 'key' + (extraClass ? ' ' + extraClass : ''), label);
-      if (isUsed && isUsed(value)) key.classList.add('used');
+      const used = isUsed && isUsed(value);
+      if (used) key.classList.add('used', String(used));
       key.addEventListener('click', () => { haptic('tap'); onKey(value); });
       line.appendChild(key);
     });
@@ -2843,6 +2854,18 @@ function fitCell(cols, max, padding) {
   return Math.max(20, Math.floor((width - (cols - 1) * 4) / cols));
 }
 
+function square(i, size, what) {
+  return `${'ABCDEFGH'[i % size]}${size - Math.floor(i / size)} ${what || ''}`.trim();
+}
+
+const ARROWS = { up: 'Вверх', down: 'Вниз', left: 'Влево', right: 'Вправо' };
+
+function arrow(node, dir, glyph) {
+  if (SETTINGS.ui !== 'legacy') node.replaceChildren(icon(glyph || 'caret-' + dir));
+  node.ariaLabel = ARROWS[dir];
+  return node;
+}
+
 function addSwipe(target, onSwipe) {
   let x0 = null, y0 = null;
   target.addEventListener('touchstart', e => {
@@ -2864,12 +2887,12 @@ function dpad(root, onMove, extraLabel, onExtra) {
   bindArrows(onMove, extraLabel ? { ' ': onExtra, Enter: onExtra } : null);
   root.appendChild(el('div', 'hint hint-keys',
     extraLabel ? 'Клавиши: стрелки или WASD, пробел — сбросить' : 'Клавиши: стрелки или WASD'));
-  const mk = (label, dir) => button(label, 'btn', () => onMove(dir));
+  const mk = (label, dir) => arrow(button(label, 'btn', () => onMove(dir)), dir);
   pad.appendChild(el('div', 'spacer'));
   pad.appendChild(mk('▲', 'up'));
   pad.appendChild(el('div', 'spacer'));
   pad.appendChild(mk('◀', 'left'));
-  pad.appendChild(extraLabel ? button(extraLabel, 'btn', onExtra) : mk('▼', 'down'));
+  pad.appendChild(extraLabel ? arrow(button(extraLabel, 'btn', onExtra), 'down', 'angles-down') : mk('▼', 'down'));
   pad.appendChild(mk('▶', 'right'));
   root.appendChild(pad);
   return pad;
@@ -2928,6 +2951,7 @@ GAMES.ttt = function (root, ctx) {
     boardEl.innerHTML = '';
     board.forEach((value, index) => {
       const cell = el('button', 'cell', value || '');
+      cell.ariaLabel = square(index, 3, value);
       cell.style.height = size + 'px';
       cell.style.fontSize = Math.round(size * 0.5) + 'px';
       if (value && (justPlaced === undefined || justPlaced === index)) cell.classList.add('pop');
@@ -2979,12 +3003,19 @@ GAMES.millionaire = function (root, ctx) {
   const box = el('div');
   root.appendChild(box);
 
+  function settle() {
+    box.querySelectorAll('button').forEach((b, i) => {
+      b.disabled = true;
+      b.classList.toggle('right', question.options[i] === question.answer);
+    });
+  }
+
   question.options.forEach(option => {
     const b = button(option, 'btn wide secondary', () => {
       if (attempts <= 0) return;
       if (option === question.answer) {
         showOutcome(status, 'Правильно: ' + option, 'wins');
-        box.querySelectorAll('button').forEach(x => { x.disabled = true; });
+        settle();
         attempts = 0;
         ctx.finish('wins');
         return;
@@ -2992,10 +3023,11 @@ GAMES.millionaire = function (root, ctx) {
       attempts -= 1;
       replay(b, 'shake');
       b.disabled = true;
+      b.classList.add('wrong');
       left.textContent = 'Осталось попыток: ' + attempts;
       if (attempts <= 0) {
         showOutcome(status, 'Правильный ответ: ' + question.answer, 'losses');
-        box.querySelectorAll('button').forEach(x => { x.disabled = true; });
+        settle();
         ctx.finish('losses');
       }
     });
@@ -4034,6 +4066,7 @@ GAMES.checkers = function (root, ctx) {
       if (lastMove && lastMove.includes(i)) cell.classList.add('last');
       if (targets.has(i)) cell.classList.add('target');
       const p = board[i];
+      cell.ariaLabel = square(i, 8, p && (CHECKERS.side(p) === 'w' ? '⚪' : '⚫'));
       if (p) {
         const man = el('span', 'ck-piece ' + (CHECKERS.side(p) === 'w' ? 'white' : 'black'));
         if (CHECKERS.isKing(p)) man.appendChild(icon('crown'));
@@ -4759,7 +4792,7 @@ GAMES.moto = function (root, ctx) {
   function hold(side, on) { held[side] = on; if (on && !st.run && !st.over && st.time === 0) start(); }
   const pad = el('div', 'moto-pad');
   [['left', '◀'], ['right', '▶']].forEach(([side, label]) => {
-    const b = el('button', 'btn moto-btn', label);
+    const b = arrow(el('button', 'btn moto-btn', label), side);
     b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold(side, true); });
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => b.addEventListener(n, () => hold(side, false)));
     pad.appendChild(b);
@@ -5281,7 +5314,7 @@ GAMES.wordle = function (root, ctx) {
     return marks;
   }
 
-  const COLORS = { hit: '#4caf7d', near: '#c9a227', miss: '#3a4653' };
+  const COLORS = { hit: 'var(--hit, #4caf7d)', near: 'var(--near, #c9a227)', miss: 'var(--miss, #3a4653)' };
 
   function render() {
     gridEl.innerHTML = '';
@@ -5311,7 +5344,7 @@ GAMES.wordle = function (root, ctx) {
       if (current.length >= 5) return;
       current += value;
       render();
-    }, ch => ch.length === 1 && attempts.some(a => a.guess.includes(ch)));
+    }, ch => ['hit', 'near', 'miss'].find(m => attempts.some(a => a.marks.some((mark, i) => mark === m && a.guess[i] === ch))));
   }
 
   function submit() {
@@ -5347,6 +5380,8 @@ GAMES.wordle = function (root, ctx) {
 };
 
 /* Виселица */
+const GALLOWS = ['M12 108H60M28 108V8H84V22', 'M72 34A12 12 0 1 0 96 34A12 12 0 1 0 72 34', 'M84 46V76', 'M84 52L68 66', 'M84 52L100 66', 'M84 76L70 96', 'M84 76L98 96'];
+
 GAMES.hangman = function (root, ctx) {
   const entries = Object.keys(ctx.cfg.hangman_words);
   const word = pick(entries);
@@ -5374,7 +5409,9 @@ GAMES.hangman = function (root, ctx) {
   function solved() { return word.split('').every(ch => guessed.has(ch)); }
 
   function render() {
-    art.textContent = stages[Math.min(wrong.size, stages.length - 1)];
+    if (SETTINGS.ui === 'legacy') art.textContent = stages[Math.min(wrong.size, stages.length - 1)];
+    else art.innerHTML = `<svg viewBox="0 0 120 112"><path d="${GALLOWS.slice(0, wrong.size + 1).join('')}"/></svg>`;
+    status.classList.toggle('word', !over);
     const shown = word.split('').map(ch => (guessed.has(ch) ? ch.toUpperCase() : '_')).join(' ');
     status.textContent = shown + '\nОшибок: ' + wrong.size + '/' + maxWrong + (hintUsed ? '\n💡 ' + hint : '');
     status.style.whiteSpace = 'pre-line';
@@ -5480,10 +5517,12 @@ GAMES.minesweeper = function (root, ctx) {
       if (revealed.has(index)) {
         cell.style.background = 'var(--opened)';
         cell.textContent = board[r][c] === -1 ? '💣' : (board[r][c] || '');
+        cell.dataset.n = board[r][c];
         cell.classList.add('pop');
       } else if (flags.has(index)) {
         cell.textContent = '🚩';
       }
+      cell.ariaLabel = square(index, SIZE, cell.textContent || (revealed.has(index) ? '0' : ''));
 
       let hold = null;
       cell.addEventListener('pointerdown', () => {
@@ -5510,8 +5549,8 @@ GAMES.minesweeper = function (root, ctx) {
 GAMES.g2048 = function (root, ctx) {
   const COLORS = {
     2: '#5c4b3a', 4: '#6b543c', 8: '#8a5a2b', 16: '#a2622a',
-    32: '#b45f28', 64: '#c9a227', 128: '#c9a227', 256: '#2f6f9f',
-    512: '#2f6f9f', 1024: '#6f4b9f', 2048: '#4caf7d'
+    32: '#b45f28', 64: 'var(--near, #c9a227)', 128: 'var(--near, #c9a227)', 256: '#2f6f9f',
+    512: '#2f6f9f', 1024: '#6f4b9f', 2048: 'var(--hit, #4caf7d)'
   };
   let board = [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]];
   let score = 0, over = false, previous = new Array(16).fill(0);
@@ -6066,8 +6105,8 @@ function renderCards(node, cards, hiddenFrom) {
   node.innerHTML = '';
   cards.forEach((card, index) => {
     const hidden = hiddenFrom !== undefined && index >= hiddenFrom;
-    const cls = 'card-in' + (!hidden && isRed(card) ? ' red' : '');
-    const span = el('span', cls, hidden || card[0] === '?' ? '🂠 ' : cardLabel(card) + ' ');
+    const back = hidden || card[0] === '?';
+    const span = el('span', 'card-in' + (back ? ' back' : isRed(card) ? ' red' : ''), back ? '🂠 ' : cardLabel(card) + ' ');
     span.style.animationDelay = Math.min(index * 70, 350) + 'ms';
     node.appendChild(span);
   });
@@ -6075,8 +6114,8 @@ function renderCards(node, cards, hiddenFrom) {
 
 /* Блэкджек — колода и дилер на сервере */
 GAMES.blackjack = function (root) {
-  const dealerEl = el('div', 'cards');
-  const playerEl = el('div', 'cards');
+  const dealerEl = el('div', 'cards hand');
+  const playerEl = el('div', 'cards hand');
   root.appendChild(el('div', 'hint', 'Дилер'));
   root.appendChild(dealerEl);
   root.appendChild(el('div', 'hint', 'Вы'));
@@ -6132,13 +6171,13 @@ GAMES.poker = function (root) {
   const info = el('div', 'hint', 'Выберите ставку и садитесь за стол');
   root.appendChild(info);
   root.appendChild(el('div', 'hint', 'Общие карты'));
-  const communityEl = el('div', 'cards', '—');
+  const communityEl = el('div', 'cards hand', '—');
   root.appendChild(communityEl);
   root.appendChild(el('div', 'hint', 'Бот'));
-  const botEl = el('div', 'cards', '—');
+  const botEl = el('div', 'cards hand', '—');
   root.appendChild(botEl);
   root.appendChild(el('div', 'hint', 'Вы'));
-  const playerEl = el('div', 'cards', '—');
+  const playerEl = el('div', 'cards hand', '—');
   root.appendChild(playerEl);
   const status = statusLine(root, '');
   const actions = el('div', 'row');
@@ -6224,10 +6263,11 @@ const SKINS = {
   winter: { '--accent': '#5fb8ff', '--accent-2': '#e9c46a', '--bg': '#0b1422', '--card': '#122034', '--card-2': '#1a2c45', '--text': '#eef4fb', '--muted': '#8ea3bb', '--line': 'rgba(160,200,255,.1)', '--raise': '16%' }
 };
 const PALETTES = {
-  dendy: { '--accent': '#f8b800', '--accent-2': '#3cbcfc', '--bg': '#000000', '--card': '#000000', '--card-2': '#1c1c1c', '--text': '#fcfcfc', '--muted': '#8c8c8c', '--line': '#3a3a3a', '--raise': '22%' },
+  dendy: { '--accent': '#f8b800', '--accent-2': '#3cbcfc', '--bg': '#000000', '--card': '#000000', '--card-2': '#1c1c1c', '--text': '#fcfcfc', '--muted': '#9c9c9c', '--line': '#3a3a3a', '--raise': '22%' },
   notebook: { '--accent': '#c62f2f', '--accent-2': '#22388f', '--bg': '#fbfaf4', '--card': '#fffefa', '--card-2': '#eceef4', '--text': '#22388f', '--muted': '#6672a6', '--line': '#c5d8ea', '--raise': '0%' }
 };
-const LOOK_KEYS = Array.from(new Set([...Object.values(SKINS), ...Object.values(PALETTES)].flatMap(Object.keys)));
+const TONES = { '--muted': '--muted', '--link': '--accent', '--good-ink': '--good', '--bad-ink': '--bad', '--gold': '--warn' };
+const LOOK_KEYS = Array.from(new Set([...Object.keys(TONES), '--btn', '--on-btn', ...Object.values(SKINS), ...Object.values(PALETTES)].flatMap(Object.keys)));
 
 /** Цвета Telegram, тема игрока и вид из настроек. */
 function applyLook() {
@@ -6242,11 +6282,39 @@ function applyLook() {
   root.setAttribute('data-skin', skin ? PROFILE.theme : 'classic');
   const vars = Object.assign({}, skin, palette, palette && skin && { '--accent': mix(skin['--accent'], '#000000', SETTINGS.ui === 'dendy' ? 0 : 0.3) });
   Object.entries(vars).forEach(([key, value]) => root.style.setProperty(key, value));
+  if (SETTINGS.ui !== 'legacy') applyContrast(root);
   const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
   try {
     tg.setHeaderColor(bg);
     tg.setBackgroundColor(bg);
   } catch (e) { /* старые клиенты не умеют менять цвета */ }
+}
+
+function luma(hex) {
+  return [1, 3, 5].reduce((sum, at, i) => {
+    const c = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return sum + [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  }, 0);
+}
+
+function contrast(a, b) {
+  const [low, high] = [luma(a), luma(b)].sort((x, y) => x - y);
+  return (high + 0.05) / (low + 0.05);
+}
+
+function readable(color, target, grounds) {
+  let out = color;
+  for (let k = 0; k < 1 && grounds.some(ground => contrast(out, ground) < 4.5); k += 0.04) out = mix(color, target, k);
+  return out;
+}
+
+function applyContrast(root) {
+  const tone = name => mix(getComputedStyle(root).getPropertyValue(name).trim(), '#000000', 0);
+  const grounds = ['--bg', '--card', '--card-2'].map(tone), text = tone('--text'), accent = tone('--accent');
+  Object.entries(TONES).forEach(([name, from]) => root.style.setProperty(name, readable(tone(from), text, grounds)));
+  const pale = contrast(accent, '#ffffff') < 3;
+  root.style.setProperty('--btn', pale ? accent : readable(accent, '#000000', ['#ffffff']));
+  root.style.setProperty('--on-btn', pale ? '#14181f' : '#ffffff');
 }
 
 function mix(hex, target, amount) {
