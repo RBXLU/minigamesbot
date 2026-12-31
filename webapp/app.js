@@ -490,6 +490,7 @@ function openScreen(title, showBack, builder) {
   currentCleanup = null;
   screenEl.innerHTML = '';
   titleEl.textContent = title;
+  paintHeader();
   inGame = showBack;
   const showTabs = !showBack && !maintenanceShown && !subscribeShown;
   backEl.hidden = !showBack;
@@ -591,13 +592,35 @@ function sectionTitle(root, title, sub) {
   if (sub) root.appendChild(el('div', 'section-sub', sub));
 }
 
-/** Значок строки: кадр из игры в виде «Кадры», в остальных эмодзи. */
+/** Цвета афиш в виде «Кадры». */
+const FRAMES = {
+  g2048: '#f59e1b', tetris: '#5b3fd6', snake: '#b9db4b', flappy: '#7ccbf5', wordle: '#f1e9da', hangman: '#c93221',
+  minesweeper: '#c3c7cc', guess: '#f59ac0', reaction: '#1c7a47', tower: '#f7c9a3', rings: '#2459e8', blocks: '#1b1d22',
+  moto: '#8fce7a', petrik: '#ffcb3d', quizgame: '#5b3fd6', millionaire: '#14235e', slot: '#c93221', plinko: '#5b3fd6',
+  synth: '#12b5a6', rocket: '#14235e', roulette: '#7e1f3b', coin: '#ffcb3d', blackjack: '#1c7a47', poker: '#7e1f3b',
+  rps: '#7ccbf5', ttt: '#f1e9da', checkers: '#a5673a', pong: '#1b1d22', combogame: '#ffcb3d'
+};
+
+function paint(node, key) {
+  const color = SETTINGS.ui === 'frames' ? FRAMES[key] : '';
+  node.style.setProperty('--c', color || '');
+  node.style.setProperty('--ink', !color ? '' : contrast(color, '#ffffff') < 4.5 ? '#14181f' : '#ffffff');
+  return color;
+}
+
+function paintHeader(key) {
+  const color = paint(document.getElementById('topbar'), key);
+  try { tg.setHeaderColor(color || getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()); } catch (e) { /* старый клиент */ }
+}
+
+/** Значок строки: афиша игры в виде «Кадры», в остальных эмодзи. */
 function cover(key, emoji) {
   const game = CFG.games.find(g => g[0] === key);
   const node = el('span', 'cover', game ? game[2] : emoji);
   if (!game || SETTINGS.ui !== 'frames') return node;
   const img = el('img');
-  Object.assign(img, { src: `frames/${key}.webp?v=2`, alt: '', loading: 'lazy' });
+  Object.assign(img, { src: `frames/${key}.webp?v=3`, alt: '', loading: 'lazy' });
+  paint(node, key);
   node.replaceChildren(img);
   return node;
 }
@@ -729,6 +752,7 @@ function buildHome(root) {
 
   function entry(game) {
     const item = el('div', 'game-entry');
+    paint(item, game.key);
     const tile = gameTile(game.key, game.emoji, game.name, game.key ? gameNote(game.key) : '', game.play);
     const save = button('', 'save-game', () => {
       if (favorites.has(game.id)) favorites.delete(game.id);
@@ -2850,6 +2874,7 @@ function openGame(key, name) {
   };
   openScreen(name, true, root => {
     screen = root;
+    paintHeader(key);
     if (RECORD_GAMES[key]) recordBar(root, key, name);
     if (CFG.until[key]) root.appendChild(el('div', 'game-note', `${trText('Временная игра, до')} ${CFG.until[key]}`));
     if (CFG.game_notes && CFG.game_notes[key]) root.appendChild(el('div', 'game-note', CFG.game_notes[key]));
@@ -6415,7 +6440,7 @@ function applyLook() {
   if (SETTINGS.ui !== 'legacy') applyContrast(root);
   const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
   try {
-    tg.setHeaderColor(bg);
+    tg.setHeaderColor(document.getElementById('topbar').style.getPropertyValue('--c') || bg);
     tg.setBackgroundColor(bg);
   } catch (e) { /* старые клиенты не умеют менять цвета */ }
 }
