@@ -265,6 +265,7 @@ button.list-row:active { background: var(--card-2); }
   color: var(--text);
 }
 .btn.wide { display: block; width: 100%; margin-top: 8px; }
+.again { position: sticky; bottom: 12px; z-index: 2; }
 :is(.btn, .seg-btn, .chip):disabled { opacity: .5; cursor: default; }
 .btn.right { background: var(--good); color: #14181f; opacity: 1; }
 .btn.wrong { color: var(--bad-ink); text-decoration: line-through; }

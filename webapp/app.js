@@ -399,7 +399,7 @@ const ERRORS = {
   'subscribe': 'Сначала подпишитесь на канал — это бесплатно'
 };
 const IDEA_KINDS = { game: 'Новая игра', update: 'Улучшение' };
-const IDEA_STATUS = { new: 'читаем', accepted: 'в работе', declined: 'отложена' };
+const IDEA_STATUS = { new: 'читаем', accepted: 'в работе', done: 'сделана', declined: 'отложена' };
 
 /** Плавно докручивает число монет и подсвечивает прибыль/убыль. */
 function setCoins(profile) {
@@ -2692,6 +2692,8 @@ function openChatGame(name, query) {
 
 const GAMES = {};
 
+const NO_REPLAY = new Set(['minesweeper', 'g2048', 'snake', 'tetris', 'pong', 'wordle', 'hangman', 'millionaire', 'quizgame', 'guess', 'combogame']);
+
 function openGame(key, name) {
   if (showLock()) return;
   const builder = GAMES[key];
@@ -2700,7 +2702,7 @@ function openGame(key, name) {
     return;
   }
   const session = newSession();
-  let reported = false;
+  let reported = false, screen = null;
   const ctx = {
     session,
     cfg: CFG,
@@ -2711,6 +2713,9 @@ function openGame(key, name) {
       haptic(result === 'wins' ? 'win' : result === 'losses' ? 'lose' : 'tap');
       if (result === 'wins') celebrate();
       report(payload);
+      if (!NO_REPLAY.has(key)) return;
+      screen.querySelectorAll(':scope > .btn').forEach(b => b.remove());
+      screen.appendChild(button('Ещё раз', 'btn wide again', () => openGame(key, name)));
     },
     started() {
       if (!reported) {
@@ -2720,6 +2725,7 @@ function openGame(key, name) {
     }
   };
   openScreen(name, true, root => {
+    screen = root;
     if (RECORD_GAMES[key]) recordBar(root, key, name);
     if (CFG.until[key]) root.appendChild(el('div', 'game-note', `${trText('Временная игра, до')} ${CFG.until[key]}`));
     if (CFG.game_notes && CFG.game_notes[key]) root.appendChild(el('div', 'game-note', CFG.game_notes[key]));

@@ -322,6 +322,7 @@ main.swap { animation: view-in .34s var(--ease); }
   box-shadow: none;
 }
 .btn.wide { display: block; width: 100%; margin-top: 10px; }
+.again { position: sticky; bottom: 12px; z-index: 2; }
 .btn[disabled] { opacity: .4; cursor: default; transform: none; }
 
 /* волна по клику */
