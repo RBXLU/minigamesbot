@@ -1291,7 +1291,7 @@ _BUTTON_STYLE_RULES = (
     ("danger", ("admin_mnt_ask", "admin_mnt_on", "admin_ban_user", "admin_close_room", "idea_cancel",
                 "admin_idea_decline_", "room_leave_", "room_continue_no_", "find_cancel", "poker_fold_", "rrl_pull_")),
     # зелёные: подтвердить, забрать, присоединиться, начать
-    ("success", ("admin_mnt_off", "admin_unban_user", "idea_send", "admin_idea_accept_", "hub_gift",
+    ("success", ("admin_mnt_off", "admin_unban_user", "idea_send", "admin_idea_accept_", "admin_idea_done_", "hub_gift",
                  "hub_pass_claim", "hw_claim", "claim_", "check_subscription",
                  "reaction_begin_", "quizgame_start_", "mafia_start_", "roomquiz_start_", "roommafia_start_",
                  "room_continue_yes_", "grp_play_", "rkt_c_")),
@@ -4506,7 +4506,10 @@ IDEA_KEEP = 500
 IDEA_LIMITS = {"title": (3, 80), "description": (20, 3000), "sketches": 5, "text": 1000,
                "rows": 5, "per_row": 4, "button": 32}
 IDEA_KINDS = {"game": "🎮 Новая игра", "update": "✨ Улучшение бота"}
-IDEA_STATUS = {"new": "🆕 новая", "accepted": "✅ в работе", "declined": "💤 отложена"}
+IDEA_STATUS = {"new": "🆕 новая", "accepted": "🛠 в работе", "done": "✅ сделана",
+               "declined": "💤 отложена"}
+IDEA_ACTIONS = {"accept": "accepted", "done": "done", "decline": "declined"}
+IDEA_PAGE = 10
 _IDEA_BUTTON_LINE = re.compile(r"^\s*(\[[^\[\]]+\]\s*)+$")
 idea_wait = {}
 
@@ -4660,6 +4663,9 @@ def _idea_notify_author(idea):
     if idea.get("status") == "accepted":
         text = (f"🎉 Ваша идея «{idea['title']}» понравилась команде — мы взяли её в работу!\n"
                 "Спасибо, что помогаете делать бота лучше. Следите за новостями в канале. Примечание: идея может не попасть в ближайшее обновление, если возникнут проблемы.")
+    elif idea.get("status") == "done":
+        text = (f"✅ Ваша идея «{idea['title']}» сделана — уже можно пробовать!\n"
+                "Спасибо, что помогли сделать бота лучше. Есть ещё идеи? /idea")
     else:
         text = (f"💤 Идею «{idea['title']}» мы пока отложили — сейчас не получится её сделать.\n"
                 "Спасибо, что поделились! Предлагайте ещё — /idea.")
@@ -9473,21 +9479,22 @@ def admin_panel_callbacks(call):
 
     if data == "admin_ideas" or data.startswith("admin_ideas_"):
         _admin_answer(call)
-        show_all = data == "admin_ideas_all"
-        items = [i for i in _idea_items() if show_all or i.get("status") == "new"][-12:]
-        lines = ["💡 <b>Предложения игроков</b>", ""]
-        if not items:
-            lines.append("Новых предложений нет." if not show_all else "Предложений пока нет.")
+        show, page = (data.split("_")[2:] or ["new", 0])
+        items = [i for i in reversed(_idea_items()) if show in ("all", i.get("status"), str(i.get("uid")))]
+        pages = max(1, -(-len(items) // IDEA_PAGE))
+        page = min(int(page), pages - 1)
+        lines = ["💡 <b>Предложения игроков</b>", "", f"Страница {page + 1} из {pages}, всего {len(items)}" if items else "Здесь пусто."]
         kb = types.InlineKeyboardMarkup()
-        for item in reversed(items):
-            mark = {"new": "🆕", "accepted": "✅", "declined": "💤"}.get(item.get("status"), "")
+        for item in items[page * IDEA_PAGE:(page + 1) * IDEA_PAGE]:
             kb.add(types.InlineKeyboardButton(
-                f"{mark} #{item['id']} {IDEA_KINDS.get(item.get('kind'), '')[:2]} {item['title']}"[:60],
+                f"{IDEA_STATUS.get(item.get('status'), '')[:1]} #{item['id']} {IDEA_KINDS.get(item.get('kind'), '')[:2]} {item['title']}"[:60],
                 callback_data=f"admin_idea_{item['id']}"))
-        kb.row(
-            types.InlineKeyboardButton("🆕 Только новые" if show_all else "📚 Все", callback_data="admin_ideas" if show_all else "admin_ideas_all"),
-            types.InlineKeyboardButton("◀️ В админ-панель", callback_data="admin_home"),
-        )
+        if pages > 1:
+            kb.row(*[types.InlineKeyboardButton(text, callback_data=f"admin_ideas_{show}_{to}")
+                     for text, to in (("⬅️ Новее", page - 1), ("Старее ➡️", page + 1)) if 0 <= to < pages])
+        kb.row(*[types.InlineKeyboardButton(("• " if show == key else "") + text, callback_data=f"admin_ideas_{key}_0")
+                 for text, key in (("Новые", "new"), ("В работе", "accepted"), ("Все", "all"))])
+        kb.row(types.InlineKeyboardButton("◀️ В админ-панель", callback_data="admin_home"))
         lines.append(f"Игроки предлагают в /idea и в Mini App — не больше {IDEA_DAILY_LIMIT} в день.")
         safe_edit_message(call, "\n".join(lines), reply_markup=kb, parse_mode="HTML")
         return
@@ -9504,8 +9511,8 @@ def admin_panel_callbacks(call):
         if not idea:
             _admin_answer(call, "Такого предложения нет", alert=True)
             return
-        if action in ("accept", "decline"):
-            idea = _idea_set_status(idea_id, "accepted" if action == "accept" else "declined")
+        if action in IDEA_ACTIONS:
+            idea = _idea_set_status(idea_id, IDEA_ACTIONS[action])
             _idea_notify_author(idea)
             log_admin_action(uid, f"idea_{action}", target_user_id=idea.get("uid"), details={"id": idea_id}, db_path=DB_FILE)
             _admin_answer(call, "Автору отправили ответ ✉️", alert=True)
@@ -9516,13 +9523,17 @@ def admin_panel_callbacks(call):
         else:
             _admin_answer(call)
         kb = types.InlineKeyboardMarkup()
-        if idea.get("status") == "new":
-            kb.row(types.InlineKeyboardButton("✅ Взять в работу", callback_data=f"admin_idea_accept_{idea_id}"),
+        if idea.get("status") in ("new", "accepted"):
+            if idea["status"] == "new":
+                kb.add(types.InlineKeyboardButton("🛠 Взять в работу", callback_data=f"admin_idea_accept_{idea_id}"))
+            kb.row(types.InlineKeyboardButton("✅ Сделано", callback_data=f"admin_idea_done_{idea_id}"),
                    types.InlineKeyboardButton("💤 Отложить", callback_data=f"admin_idea_decline_{idea_id}"))
         if idea.get("sketches"):
             kb.add(types.InlineKeyboardButton(f"🖼 Показать наброски ({len(idea['sketches'])})",
                                               callback_data=f"admin_idea_sketch_{idea_id}"))
-        kb.row(types.InlineKeyboardButton("◀️ К предложениям", callback_data="admin_ideas"),
+        count = sum(i.get("uid") == idea.get("uid") for i in _idea_items())
+        kb.add(types.InlineKeyboardButton(f"👤 Все идеи игрока ({count})", callback_data=f"admin_ideas_{idea.get('uid')}_0"))
+        kb.row(types.InlineKeyboardButton("◀️ К предложениям", callback_data="admin_ideas" if idea.get("status") == "new" else "admin_ideas_accepted_0"),
                types.InlineKeyboardButton("🏠 Панель", callback_data="admin_home"))
         safe_edit_message(call, _idea_text(idea), reply_markup=kb, parse_mode="HTML")
         return
