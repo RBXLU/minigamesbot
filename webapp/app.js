@@ -611,7 +611,8 @@ function gameTile(key, emoji, name, note, onClick) {
 }
 
 function gameGrid(root, title, sub, tiles, kind) {
-  sectionTitle(root, title, sub);
+  if (title) sectionTitle(root, title, sub);
+  else if (sub) root.appendChild(el('div', 'section-sub', sub));
   const grid = el('div', 'grid ' + (kind || ''));
   grid.append(...tiles);
   root.appendChild(grid);
@@ -643,22 +644,145 @@ function progressBar(label, value, total, good) {
   return wrap;
 }
 
-function buildHome(root) {
-  const tile = ([key, name, emoji]) => gameTile(key, emoji, name, gameNote(key), () => openGame(key, name));
-  const plays = key => (PROFILE && PROFILE.game_stats[key] ? PROFILE.game_stats[key].played : 0);
-  const often = CFG.games.filter(game => plays(game[0])).sort((a, b) => plays(b[0]) - plays(a[0])).slice(0, 3);
-  const total = CFG.games.length;
+const libraryState = { group: 'all', query: '', saved: false };
 
+function buildHome(root) {
+  const user = tg?.initDataUnsafe?.user;
+  const storageKey = 'minigames:favorites:' + (user?.id || 'guest');
+  const stored = readStored(storageKey);
+  const favorites = new Set(Array.isArray(stored) ? stored : []);
+  const games = CFG.games.map(([key, name, emoji, category]) => ({
+    key, name, emoji, category, id: category + ':' + key, play: () => openGame(key, name)
+  }));
+  const online = ONLINE_GAMES.map(([key, name, emoji]) => ({
+    name, emoji, id: 'online:' + key, play: () => openOnline(key)
+  }));
+  online.push({ name: 'Рисовалка', emoji: '🎨', id: 'online:draw', play: openDraw });
+  const chat = CFG.chat_only.map(([key, name, emoji, query]) => ({
+    name, emoji, id: 'chat:' + key, play: () => openChatGame(name, query)
+  }));
+  const groups = HOME_SECTIONS.map(([title, categories]) => ({
+    title, id: categories[0], games: games.filter(game => categories.includes(game.category))
+  }));
+  groups.push({ id: 'online', title: 'Онлайн', games: online, rows: true },
+    { id: 'chat', title: 'С друзьями в чате', games: chat, rows: true,
+      sub: 'Бот отправит приглашение в чат, который вы выберете' });
+
+  const total = games.length;
   if (SETTINGS.ui === 'dendy') root.appendChild(el('div', 'home-head', `${total} ${plural(total, 'игра', 'игры', 'игр')} в 1`));
   if (SETTINGS.ui === 'notebook') root.appendChild(el('div', 'home-head', 'Содержание'));
-  buildEvents(root);
-  if (often.length > 2) gameGrid(root, 'Часто играете', '', often.map(tile), 'often');
-  HOME_SECTIONS.forEach(([title, categories]) =>
-    gameGrid(root, title, '', CFG.games.filter(game => categories.includes(game[3])).map(tile)));
-  gameGrid(root, 'Онлайн', '', ONLINE_GAMES.map(([key, name, emoji]) => gameTile(null, emoji, name, '', () => openOnline(key)))
-    .concat(gameTile(null, '🎨', 'Рисовалка', '', () => openDraw())), 'rows');
-  gameGrid(root, 'С друзьями в чате', 'Бот отправит приглашение в чат, который вы выберете',
-    CFG.chat_only.map(([, name, emoji, query]) => gameTile(null, emoji, name, '', () => openChatGame(name, query))), 'rows');
+
+  const tools = el('div', 'library-tools');
+  const select = el('select');
+  select.setAttribute('aria-label', 'Раздел');
+  for (const { title, id } of [{ title: 'Все игры', id: 'all' }, ...groups]) {
+    select.appendChild(new Option(title, id));
+  }
+  select.value = libraryState.group;
+  select.onchange = () => {
+    libraryState.group = select.value;
+    render();
+  };
+  tools.appendChild(select);
+
+  function tool(label, symbol, action) {
+    const control = button('', 'library-action', action);
+    control.title = label;
+    control.setAttribute('aria-label', label);
+    control.appendChild(icon(symbol));
+    tools.appendChild(control);
+    return control;
+  }
+  const solo = games.filter(game => game.category === 'solo' && GAMES[game.key]);
+  if (solo.length) tool('Случайная игра', 'shuffle', () => pick(solo).play());
+  const saved = tool('Избранное', 'bookmark', () => {
+    libraryState.saved = !libraryState.saved;
+    render();
+  });
+  const input = el('input', 'library-search');
+  input.type = 'search';
+  input.placeholder = 'Найти игру';
+  input.setAttribute('aria-label', input.placeholder);
+  input.value = libraryState.query;
+  input.hidden = !input.value;
+  input.oninput = () => {
+    libraryState.query = input.value;
+    render();
+  };
+  const search = tool('Найти игру', 'magnifying-glass', () => {
+    input.hidden = !input.hidden;
+    search.setAttribute('aria-expanded', !input.hidden);
+    if (input.hidden) {
+      input.value = '';
+      input.oninput();
+    } else input.focus();
+  });
+  search.setAttribute('aria-expanded', !input.hidden);
+  input.onkeydown = event => {
+    if (event.key === 'Escape') { search.click(); search.focus(); }
+  };
+
+  const events = el('div', 'home-events');
+  buildEvents(events);
+  const results = el('div', 'library-results');
+  root.append(tools, input, events, results);
+
+  function entry(game) {
+    const item = el('div', 'game-entry');
+    const tile = gameTile(game.key, game.emoji, game.name, game.key ? gameNote(game.key) : '', game.play);
+    const save = button('', 'save-game', () => {
+      if (favorites.has(game.id)) favorites.delete(game.id);
+      else favorites.add(game.id);
+      try { localStorage.setItem(storageKey, JSON.stringify([...favorites])); }
+      catch (e) { toast('Не удалось сохранить избранное на устройстве'); }
+      if (libraryState.saved) render();
+      else save.setAttribute('aria-pressed', favorites.has(game.id));
+    });
+    save.setAttribute('aria-label', 'Избранное: ' + game.name);
+    save.setAttribute('aria-pressed', favorites.has(game.id));
+    save.appendChild(icon('bookmark'));
+    item.append(tile, save);
+    return item;
+  }
+
+  const plays = game => PROFILE?.game_stats?.[game.key]?.played || 0;
+  const often = games.filter(game => plays(game) && !['luck', 'cards'].includes(game.category)).sort((a, b) => plays(b) - plays(a)).slice(0, 3);
+  const normalize = s => s.trim().toLowerCase().replace(/ё/g, 'е');
+
+  function render() {
+    const query = normalize(libraryState.query);
+    const browsing = !query && !libraryState.saved && libraryState.group === 'all';
+    saved.setAttribute('aria-pressed', libraryState.saved);
+    events.hidden = !browsing;
+    results.replaceChildren();
+    const featured = browsing && often.length === 3 ? often : [];
+    if (featured.length) gameGrid(results, 'Часто играете', '', featured.map(entry), 'often');
+    for (const group of groups) {
+      if (libraryState.group !== 'all' && libraryState.group !== group.id) continue;
+      const matches = group.games.filter(game => !featured.includes(game)
+        && (!libraryState.saved || favorites.has(game.id))
+        && (!query || [game.name, trText(game.name)].some(name => normalize(name).includes(query))));
+      if (matches.length) {
+        const title = libraryState.group === 'all' ? group.title : '';
+        gameGrid(results, title, group.sub, matches.map(entry), group.rows ? 'rows' : '');
+      }
+    }
+    if (!results.children.length) {
+      const empty = el('div', 'library-empty');
+      empty.setAttribute('role', 'status');
+      empty.appendChild(el('p', null, libraryState.saved && !favorites.size
+        ? 'Нажмите на закладку рядом с игрой, чтобы добавить её сюда.' : 'Игры не найдены'));
+      empty.appendChild(button('Все игры', 'btn small', () => {
+        libraryState.group = select.value = 'all';
+        libraryState.saved = false;
+        input.value = '';
+        input.oninput();
+        select.focus();
+      }));
+      results.appendChild(empty);
+    }
+  }
+  render();
 
   const list = el('div', 'list feedback');
   listRow(list, cover(null, '💡'), 'Предложить игру', 'Лучшие идеи появляются в боте', null, openIdea);
